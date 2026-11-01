@@ -17,6 +17,12 @@ import {
 } from '../lib/offlineStore'
 import { SwipeableProjectCard } from './SwipeableProjectCard'
 import { ConflictoResolucionModal } from './ConflictoResolucionModal'
+import {
+  cargarEstadosPublicacion,
+  guardarEstadosPublicacion,
+  leerEstadosPublicacionGuardados,
+  type EstadoPublicacionAcademia
+} from '../lib/publicarAcademia'
 import type { Proyecto } from '../types'
 
 interface ProyectosProps {
@@ -28,12 +34,13 @@ interface ProyectosProps {
 }
 
 const TIPO_CONFIG: Record<string, { icon: string; label: string; desc: string }> = {
-  sermon: { icon: '🎤', label: 'Sermón', desc: 'Mensaje dominical y prédicas' },
-  ensenanza: { icon: '📖', label: 'Enseñanza', desc: 'Discipulado y doctrina' },
-  devocional: { icon: '🕊️', label: 'Devocional', desc: 'Meditaciones y clamor' },
-  libro: { icon: '📚', label: 'Libro', desc: 'Capítulos y tratados' },
-  video: { icon: '🎬', label: 'Video', desc: 'Guiones y transmisiones' },
-  estudio: { icon: '🔬', label: 'Estudio', desc: 'Investigación bíblica profunda' },
+  estudio: { icon: '🔬', label: 'Estudio', desc: 'Investigación de un tema. Estudio de un libro de la Biblia.' },
+  ensenanza: { icon: '📖', label: 'Enseñanza', desc: 'Registro de las transcripciones de las Series de Enseñanza compartidas con la Iglesia: transcripciones limpias y organizadas.' },
+  sermon: { icon: '🎤', label: 'Sermón', desc: 'Las frases más relevantes de cada tema, para convertir en un sermón.' },
+  video: { icon: '🎬', label: 'Video', desc: 'Los puntos principales de las enseñanzas, convertidos en guiones cortos y largos.' },
+  devocional: { icon: '🕊️', label: 'Devocional', desc: 'Los puntos fundamentales de las enseñanzas, convertidos en devocionales diarios.' },
+  academia: { icon: '🎓', label: 'Academia', desc: 'Series ya completas, organizadas y estructuradas para los cursos de la Academia.' },
+  libro: { icon: '📚', label: 'Libro', desc: 'Toda la información investigada, enseñada y enriquecida con los temas compartidos, unida y organizada en un libro.' },
 }
 
 function formatFechaRelativa(dateStr: string): string {
@@ -69,7 +76,7 @@ export default function Proyectos({
   const queryClient = useQueryClient()
   const [modalAbierto, setModalAbierto] = useState(false)
   const [nuevoTitulo, setNuevoTitulo] = useState('')
-  const [nuevoTipo, setNuevoTipo] = useState('sermon')
+  const [nuevoTipo, setNuevoTipo] = useState('estudio')
   const [creando, setCreando] = useState(false)
 
   // Estados para Edición y Eliminación de Proyectos
@@ -161,6 +168,34 @@ export default function Proyectos({
     }
   })
 
+  const proyectosAcademiaIds = proyectos
+    .filter((p) => (p.type || '').toLowerCase() === 'academia')
+    .map((p) => p.id)
+  const idsAcademiaKey = [...proyectosAcademiaIds].sort().join('|')
+
+  // La marca «Publicado» sale del enlace real con la Academia
+  // (cursos.lemwriter_id). Sin conexión se muestra el último estado conocido.
+  const { data: estadosPublicacionData } = useQuery({
+    queryKey: ['publicacion-academia', idsAcademiaKey],
+    queryFn: async () => {
+      const guardados = leerEstadosPublicacionGuardados()
+      if (!idsAcademiaKey || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        return guardados
+      }
+      try {
+        const actuales = await cargarEstadosPublicacion(idsAcademiaKey.split('|'))
+        guardarEstadosPublicacion(actuales)
+        return { ...guardados, ...actuales }
+      } catch {
+        return guardados
+      }
+    },
+    enabled: proyectosAcademiaIds.length > 0,
+    staleTime: 0,
+    retry: false
+  })
+  const estadosPublicacion = (estadosPublicacionData ?? {}) as Record<string, EstadoPublicacionAcademia>
+
   // Actualizar lista de tipos únicos disponibles para los pills del App
   useEffect(() => {
     if (proyectos.length > 0 && onTiposLoaded) {
@@ -192,15 +227,14 @@ export default function Proyectos({
 
     if (isOnline) {
       try {
-        const userId = session?.user?.id || (await supabase.auth.getUser()).data?.user?.id
 
         const { data: proyectoData, error: projError } = await supabase
           .from('lw_proyectos')
           .insert([
             {
+              id: `project-${Date.now()}`,
               title: nuevoTitulo.trim(),
               type: nuevoTipo,
-              user_id: userId,
               updated_at: new Date().toISOString()
             }
           ])
@@ -598,6 +632,9 @@ export default function Proyectos({
               proyecto={p}
               tipoInfo={tipoInfo}
               fechaRelativa={fechaRelativa}
+              publicacion={
+                (p.type || '').toLowerCase() === 'academia' ? estadosPublicacion[p.id] : undefined
+              }
               onSelect={onSelect}
               onEdit={abrirEditarModal}
               onDelete={(proj) => setEliminarProyectoModal(proj)}

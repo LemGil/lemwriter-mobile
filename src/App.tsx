@@ -169,6 +169,7 @@ export default function App() {
     libro: '📚',
     video: '🎬',
     estudio: '🔬',
+    academia: '🎓',
     revelacion: '✨',
     apostolico: '👑'
   }

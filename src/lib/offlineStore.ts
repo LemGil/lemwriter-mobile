@@ -589,10 +589,10 @@ export async function processOfflineSyncQueue(): Promise<{ syncedCount: number; 
       try {
         switch (action.type) {
           case 'CREATE_PROJECT': {
-            const { id: oldId, title, type, user_id } = action.payload
+            const { id: oldId, title, type } = action.payload
             const { data: created, error } = await supabase
               .from('lw_proyectos')
-              .insert([{ title, type, user_id: user?.id || user_id }])
+              .insert([{ id: `project-${Date.now()}`, title, type }])
               .select()
               .single()
 
