@@ -1,0 +1,172 @@
+# Release automática de LemWriter Local con GitHub Releases.
+#
+# Uso: crea y sube un tag local-vX.Y.Z (ej. local-v1.2.0) y este workflow
+# compila la APK *release* firmada por Gradle, calcula su SHA-256 y la
+# publica en una GitHub Release con ese mismo tag.
+#
+# Secretos necesarios (los mismos que ya usa build-apk.yml):
+#   ANDROID_KEYSTORE (keystore en base64), ANDROID_KEYSTORE_PASSWORD,
+#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD,
+#   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY
+#
+# versionCode: si no se pasa -PversionCode, Gradle lo calcula del tag
+# (MAJOR*10000 + MINOR*100 + PATCH). Aquí se usa github.run_number para
+# garantizar que nunca se repita ni baje entre releases.
+name: Release APK LemWriter Local
+
+on:
+  push:
+    tags:
+      - 'local-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag de la release (ej. local-v1.2.0). Vacío = no crea release, solo compila y sube artefacto'
+        required: false
+        type: string
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Descargar el código (con tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolver versión del tag
+        id: version
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="$(echo "$TAG" | sed -E 's/.*v([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::No se pudo extraer la versión X.Y.Z del tag «$TAG». Usa local-vX.Y.Z"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "apk_name=LemWriter-Local-v${VERSION}.apk" >> "$GITHUB_OUTPUT"
+          echo "Version: $VERSION (tag $TAG)"
+
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Preparar Java (para Android)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Instalar dependencias
+        run: npm ci || npm install
+
+      - name: Compilar la web (sabor Local)
+        env:
+          BUILD_TARGET: capacitor
+          BUILD_LOCAL: '1'
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: npm run build:capacitor
+
+      - name: Sincronizar Capacitor (appId Local)
+        env:
+          BUILD_LOCAL: '1'
+        run: npx cap sync android
+
+      - name: Preparar la clave de firma (keystore.properties)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Falta el secreto ANDROID_KEYSTORE en el repositorio"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/android-signing"
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/android-signing/release.keystore"
+          cat > android/keystore.properties << EOF
+          storeFile=$RUNNER_TEMP/android-signing/release.keystore
+          storePassword=$STORE_PASS
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASS
+          EOF
+          echo "Keystore listo en $RUNNER_TEMP/android-signing/release.keystore"
+
+      - name: Compilar la APK release (firmada por Gradle)
+        working-directory: android
+        env:
+          GITHUB_REF_NAME: ${{ steps.version.outputs.tag }}
+        run: ./gradlew assembleRelease -PversionCode=${{ github.run_number }}
+
+      - name: Verificar firma y versión de la APK
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/app-release.apk)
+          BT=$(ls "$ANDROID_SDK_ROOT/build-tools" | sort -V | tail -1)
+          "$ANDROID_SDK_ROOT/build-tools/$BT/apksigner" verify --verbose "$APK"
+          "$ANDROID_SDK_ROOT/build-tools/$BT/aapt" dump badging "$APK" | grep -E "^package:|^application-label:"
+          cp "$APK" "${{ steps.version.outputs.apk_name }}"
+          sha256sum "${{ steps.version.outputs.apk_name }}" | tee "${{ steps.version.outputs.apk_name }}.sha256.txt"
+          ls -lh "${{ steps.version.outputs.apk_name }}"
+
+      - name: Subir la APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.version.outputs.apk_name }}
+          path: |
+            ${{ steps.version.outputs.apk_name }}
+            ${{ steps.version.outputs.apk_name }}.sha256.txt
+          if-no-files-found: error
+
+      - name: Publicar en GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          APK_NAME: ${{ steps.version.outputs.apk_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "La release $TAG ya existe; se reemplaza el adjunto."
+            gh release upload "$TAG" "$APK_NAME" "$APK_NAME.sha256.txt" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            cat > "$RUNNER_TEMP/release-notes.md" << EOF
+          ## LemWriter Local v${VERSION}
+
+          APK de release firmada con la clave fija del proyecto (se instala encima de la anterior sin desinstalar).
+
+          - **Archivo:** \`${APK_NAME}\`
+          - **SHA-256:** \$(cat "${APK_NAME}.sha256.txt" | cut -d' ' -f1)
+          - **versionCode:** ${{ github.run_number }}
+          - **Commit:** ${{ github.sha }}
+
+          ### Instalación
+          1. Descarga la APK en el teléfono.
+          2. Si Android pregunta, permite instalar desde el navegador/archivos.
+          3. Ábrela: se actualiza encima de tu instalación actual conservando tus datos.
+
+          > Verifica la descarga comparando el SHA-256 de arriba con el archivo descargado.
+          EOF
+            gh release create "$TAG" "$APK_NAME" "$APK_NAME.sha256.txt" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "LemWriter Local v${VERSION}" \
+              --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url

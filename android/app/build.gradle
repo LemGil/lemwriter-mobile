@@ -1,5 +1,35 @@
 apply plugin: 'com.android.application'
 
+// ---------------------------------------------------------------------------
+// Versión única (fuente: el tag git, p. ej. local-v1.2.0 o v1.2.0)
+// - versionName: 1.2.0 (desde el tag; en desarrollo sin tag, desde package.json)
+// - versionCode: entero monótono para Android. Se inyecta con
+//   -PversionCode=N en CI (github.run_number) o se calcula del tag:
+//   MAJOR*10000 + MINOR*100 + PATCH. Nunca debe repetirse ni bajar.
+// ---------------------------------------------------------------------------
+def tagRef = System.getenv('GITHUB_REF_NAME') ?: ''
+def tagVersion = (tagRef =~ /v(\d+)\.(\d+)\.(\d+)/)
+def pkgVersion = '1.1.0'
+try {
+    def pkgFile = new File(rootDir, '../package.json')
+    if (pkgFile.exists()) {
+        def m = (pkgFile.text =~ /"version"\s*:\s*"([^"]+)"/)
+        if (m.find()) pkgVersion = m.group(1)
+    }
+} catch (Exception ignored) {}
+def appVersionName = tagVersion.find() ? "${tagVersion.group(1)}.${tagVersion.group(2)}.${tagVersion.group(3)}" : pkgVersion
+def computedVersionCode = tagVersion.find() ? (tagVersion.group(1).toInteger() * 10000 + tagVersion.group(2).toInteger() * 100 + tagVersion.group(3).toInteger()) : 1
+def appVersionCode = (project.findProperty('versionCode') ?: computedVersionCode).toString().toInteger()
+
+// Firma de release: si existe android/keystore.properties se usa esa clave
+// (en CI lo genera el workflow desde los secretos del repo). Sin ese archivo
+// la release sale sin firmar / con clave de debug: nunca se sube así a Release.
+def keystorePropsFile = rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystoreProps.load(new FileInputStream(keystorePropsFile))
+}
+
 android {
     namespace = "com.lemgil.lemwriter"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +37,8 @@ android {
         applicationId "com.lemgil.lemwriter"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +46,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (keystorePropsFile.exists()) {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            // Firmado por Gradle (ya no hace falta apksigner a mano).
+            signingConfig signingConfigs.release
+            // Ojo: minificar una app Capacitor puede romper plugins si faltan
+            // reglas -keep. Se deja apagado hasta probar proguard-rules.pro
+            // en un dispositivo (ver docs/RELEASES.md).
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

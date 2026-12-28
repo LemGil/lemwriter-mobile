@@ -19,3 +19,6 @@ android/local.properties
 # Claves de firma (nunca al repo)
 *.keystore
 *.jks
+
+# Firma release (se genera en CI; nunca al repo)
+android/keystore.properties
