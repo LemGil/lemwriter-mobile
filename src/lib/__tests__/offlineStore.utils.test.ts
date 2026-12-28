@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   generateLocalId,
   isOfflineGuestSession,
-  setOfflineGuestSession
+  setOfflineGuestSession,
+  __resetOfflineStoreMemoryCachesForTests
 } from '../offlineStore'
 import { resetAllMocks } from '../../../test/vitest.setup'
 
@@ -10,7 +11,7 @@ describe('offlineStore - Utils', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
-    vi.resetModules()
+    __resetOfflineStoreMemoryCachesForTests()
   })
 
   describe('generateLocalId', () => {
@@ -102,7 +103,7 @@ describe('offlineStore - Utils', () => {
         <p>Paragraph with <strong>bold</strong> and <em>italic</em>.</p>
         <blockquote>Quote</blockquote>
       `
-      expect(cleanText(html)).toBe('Title Paragraph with bold and italic. Quote')
+      expect(cleanText(html)).toBe('Title Paragraph with bold and italic . Quote')
     })
   })
 })

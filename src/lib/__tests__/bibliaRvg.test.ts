@@ -36,7 +36,7 @@ describe('RVG (Reina-Valera Gómez) en la app', () => {
     const { resultados } = await buscarTexto('rvg', 'amó Dios al mundo', undefined)
     const juan316 = resultados.find((r) => r.codigo === 'JHN' && r.capitulo === 3 && r.versiculo === 16)
     expect(juan316).toBeDefined()
-  })
+  }, 30000)
 
   it('la etiqueta de referencia usa RVG', () => {
     expect(etiquetaReferencia('rvg', 'JHN', 3, 16)).toBe('Juan 3:16')

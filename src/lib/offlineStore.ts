@@ -96,6 +96,20 @@ let memorySyncQueueCache: PendingSyncAction[] | null = null
 let memoryConflictsCache: EditConflict[] | null = null
 let idbInitialized = false
 
+/**
+ * Vacía las cachés en memoria. Pensada para tests: el store cachea
+ * proyectos/secciones/cola/conflictos en variables de módulo, así que
+ * limpiar solo localStorage no basta para aislar un caso de otro.
+ * En producción no hace falta llamarla.
+ */
+export function __resetOfflineStoreMemoryCachesForTests(): void {
+  memoryProjectsCache = null
+  memorySectionsCache.clear()
+  memorySyncQueueCache = null
+  memoryConflictsCache = null
+  idbInitialized = false
+}
+
 // -------------------------------------------------------------
 // Utilidades de almacenamiento local seguro (Fallback & Mirror)
 // -------------------------------------------------------------

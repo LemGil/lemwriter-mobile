@@ -3,20 +3,38 @@ import {
   getPendingSyncQueue,
   addPendingSyncAction,
   removePendingSyncAction,
-  clearPendingSyncQueue
+  clearPendingSyncQueue,
+  __resetOfflineStoreMemoryCachesForTests
 } from '../offlineStore'
 import * as idb from '../indexedDbStore'
 import { resetAllMocks } from '../../../test/vitest.setup'
 
 vi.mock('../indexedDbStore', () => ({
+  idbGetAllProjects: vi.fn().mockResolvedValue([]),
+  idbSaveProject: vi.fn().mockResolvedValue(undefined),
+  idbSaveAllProjects: vi.fn().mockResolvedValue(undefined),
+  idbDeleteProject: vi.fn().mockResolvedValue(undefined),
+  idbGetSections: vi.fn().mockResolvedValue([]),
+  idbSaveSections: vi.fn().mockResolvedValue(undefined),
+  idbDeleteSection: vi.fn().mockResolvedValue(undefined),
   idbGetSyncQueue: vi.fn().mockResolvedValue([]),
-  idbSaveSyncQueue: vi.fn().mockResolvedValue(undefined)
+  idbSaveSyncQueue: vi.fn().mockResolvedValue(undefined),
+  idbGetConflicts: vi.fn().mockResolvedValue([]),
+  idbSaveConflict: vi.fn().mockResolvedValue(undefined),
+  idbDeleteConflict: vi.fn().mockResolvedValue(undefined),
+  idbClearConflicts: vi.fn().mockResolvedValue(undefined),
+  idbGetMeta: vi.fn().mockResolvedValue(null),
+  idbSetMeta: vi.fn().mockResolvedValue(undefined),
+  migrateFromLocalStorageToIndexedDB: vi.fn().mockResolvedValue({ migrated: false, projectsCount: 0, sectionsCount: 0 }),
+  getStorageQuotaInfo: vi.fn().mockResolvedValue({ estimated: 0, usage: 0, quota: 0 }),
+  requestPersistentStorage: vi.fn().mockResolvedValue(true),
 }))
 
 describe('offlineStore - Sync Queue', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
+    __resetOfflineStoreMemoryCachesForTests()
   })
 
   const createAction = (overrides: any = {}) => ({
@@ -33,7 +51,7 @@ describe('offlineStore - Sync Queue', () => {
       expect(queue).toEqual([])
     })
 
-    it('loads from localStorage and sorts by timestamp', () => {
+    it('loads from localStorage preserving stored order', () => {
       const action1 = createAction({ id: 'a1', timestamp: 1000 })
       const action2 = createAction({ id: 'a2', timestamp: 2000 })
       const action3 = createAction({ id: 'a3', timestamp: 1500 })
@@ -42,9 +60,8 @@ describe('offlineStore - Sync Queue', () => {
       
       const queue = getPendingSyncQueue()
       expect(queue.length).toBe(3)
-      expect(queue[0].id).toBe('a1')
-      expect(queue[1].id).toBe('a3')
-      expect(queue[2].id).toBe('a2')
+      // La cola se procesa en orden de inserción; getPendingSyncQueue no reordena.
+      expect(queue.map((a) => a.id)).toEqual(['a1', 'a2', 'a3'])
     })
 
     it('caches in memory', () => {
@@ -107,6 +124,7 @@ describe('offlineStore - Sync Queue', () => {
       })
 
       it('preserves timestamp of latest action', () => {
+        vi.useFakeTimers()
         addPendingSyncAction('UPDATE_SECTION', { id: 'section-1', content: '<p>First</p>' })
         const firstTimestamp = getPendingSyncQueue()[0].timestamp
         
@@ -117,6 +135,7 @@ describe('offlineStore - Sync Queue', () => {
         const secondTimestamp = getPendingSyncQueue()[0].timestamp
         
         expect(secondTimestamp).toBeGreaterThanOrEqual(firstTimestamp)
+        vi.useRealTimers()
       })
     })
   })

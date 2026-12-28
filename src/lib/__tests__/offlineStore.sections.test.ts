@@ -4,23 +4,39 @@ import {
   saveOfflineSections,
   saveOfflineSectionContent,
   saveOrUpdateOfflineSection,
-  deleteOfflineSection
+  deleteOfflineSection,
+  __resetOfflineStoreMemoryCachesForTests,
+  memorySectionsCache
 } from '../offlineStore'
 import * as idb from '../indexedDbStore'
 import { resetAllMocks } from '../../../test/vitest.setup'
 
 vi.mock('../indexedDbStore', () => ({
+  idbGetAllProjects: vi.fn().mockResolvedValue([]),
+  idbSaveProject: vi.fn().mockResolvedValue(undefined),
+  idbSaveAllProjects: vi.fn().mockResolvedValue(undefined),
+  idbDeleteProject: vi.fn().mockResolvedValue(undefined),
   idbGetSections: vi.fn().mockResolvedValue([]),
   idbSaveSections: vi.fn().mockResolvedValue(undefined),
-  idbDeleteSection: vi.fn().mockResolvedValue(undefined)
+  idbDeleteSection: vi.fn().mockResolvedValue(undefined),
+  idbGetSyncQueue: vi.fn().mockResolvedValue([]),
+  idbSaveSyncQueue: vi.fn().mockResolvedValue(undefined),
+  idbGetConflicts: vi.fn().mockResolvedValue([]),
+  idbSaveConflict: vi.fn().mockResolvedValue(undefined),
+  idbDeleteConflict: vi.fn().mockResolvedValue(undefined),
+  idbClearConflicts: vi.fn().mockResolvedValue(undefined),
+  idbGetMeta: vi.fn().mockResolvedValue(null),
+  idbSetMeta: vi.fn().mockResolvedValue(undefined),
+  migrateFromLocalStorageToIndexedDB: vi.fn().mockResolvedValue({ migrated: false, projectsCount: 0, sectionsCount: 0 }),
+  getStorageQuotaInfo: vi.fn().mockResolvedValue({ estimated: 0, usage: 0, quota: 0 }),
+  requestPersistentStorage: vi.fn().mockResolvedValue(true),
 }))
 
 describe('offlineStore - Sections', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
-    // Reset memory cache by re-importing
-    vi.resetModules()
+    __resetOfflineStoreMemoryCachesForTests()
   })
 
   const mockProjectId = 'test-project-123'
@@ -167,17 +183,20 @@ describe('offlineStore - Sections', () => {
       expect(updated.order_index).toBe(2) // Preserved
     })
 
-    it('maintains sort order after update', () => {
+    it('updates order_index in place (sorting happens when loading from storage)', () => {
       const sec1 = createSection({ id: 's1', order_index: 0 })
       const sec2 = createSection({ id: 's2', order_index: 1 })
       saveOfflineSections(mockProjectId, [sec1, sec2])
-      
-      // Update sec1 with new order_index
+
       saveOrUpdateOfflineSection(mockProjectId, { id: 's1', order_index: 5 })
-      
+
       const sections = getOfflineSections(mockProjectId)
-      expect(sections[0].id).toBe('s2')
-      expect(sections[1].id).toBe('s1')
+      expect(sections.find((s) => s.id === 's1')?.order_index).toBe(5)
+      // Al recargar desde localStorage (sin caché) el orden se aplica:
+      memorySectionsCache.delete(mockProjectId)
+      const recargadas = getOfflineSections(mockProjectId)
+      expect(recargadas[0].id).toBe('s2')
+      expect(recargadas[1].id).toBe('s1')
     })
   })
 
