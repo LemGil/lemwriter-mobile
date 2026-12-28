@@ -1,0 +1,68 @@
+# CI de LemWriter Mobile: lint + tipos + tests en cada push/PR a main.
+# El workflow de APK (build-apk.yml) sigue siendo manual por diseño.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, tipos y tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      # NOTA: ESLint hoy solo cubre JS/JSX (eslint.config.js). El chequeo de
+      # TypeScript real lo hace tsc. Ampliar ESLint a TS/TSX requiere
+      # typescript-eslint, que aún no soporta TypeScript 7 (ver README §5).
+      - name: Lint (JS/JSX)
+        run: npm run lint
+
+      - name: Chequeo de tipos (TypeScript)
+        run: npx tsc --noEmit
+
+      - name: Tests unitarios e integración
+        run: npm test
+
+  audit:
+    name: Auditoría de dependencias (producción)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      # Solo producción: las devDependencies (Vitest/jsdom) tienen avisos
+      # pendientes de actualización mayor; se siguen vía Dependabot.
+      - name: npm audit (solo producción)
+        run: npm audit --omit=dev --audit-level=high
