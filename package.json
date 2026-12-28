@@ -54,7 +54,7 @@
     "@playwright/test": "^1.45.0",
     "@testing-library/jest-dom": "^6.4.0",
     "@testing-library/react": "^16.0.0",
-    "@types/dompurify": "^3.0.5",
+    "@types/dompurify": "^3.2.0",
     "@types/express": "^5.0.6",
     "@types/jszip": "^3.4.1",
     "@types/react": "^19.2.18",
