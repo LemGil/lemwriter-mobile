@@ -14,6 +14,7 @@
 //   por títulos si los trae.
 
 import { markdownToHtml } from './folderStore'
+import { sanitizarHtml } from './sanitizeHtml'
 
 export interface SeccionImportada {
   titulo: string
@@ -184,5 +185,7 @@ export async function convertirDocumento(
   }
   const hayTexto = secciones.some((s) => textoDeHtml(s.html).length > 0)
   if (!hayTexto) throw new Error('El documento se leyó, pero no trae texto aprovechable.')
-  return { titulo, secciones }
+  // Origen externo (Word/Markdown): sanitizar antes de guardar para que
+  // ningún script ni manejador llegue al editor ni al modo lectura.
+  return { titulo, secciones: secciones.map((s) => ({ ...s, html: sanitizarHtml(s.html) })) }
 }

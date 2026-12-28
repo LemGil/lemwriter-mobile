@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { Seccion } from './Editor'
+import { sanitizarHtml } from '../lib/sanitizeHtml'
 
 export type TemaLectura = 'nocturno' | 'diurno' | 'sepia'
 
@@ -449,7 +450,7 @@ export const ModoLecturaModal: React.FC<ModoLecturaModalProps> = ({
                       color: configTema.text
                     }}
                     dangerouslySetInnerHTML={{
-                      __html: sec.content || '<p style="font-style: italic; opacity: 0.6;">(Sección sin contenido)</p>'
+                      __html: sanitizarHtml(sec.content) || '<p style="font-style: italic; opacity: 0.6;">(Sección sin contenido)</p>'
                     }}
                   />
                 </div>
@@ -481,7 +482,7 @@ export const ModoLecturaModal: React.FC<ModoLecturaModalProps> = ({
                       minHeight: '260px'
                     }}
                     dangerouslySetInnerHTML={{
-                      __html: seccionActual.content || '<p style="font-style: italic; opacity: 0.6;">(Esta sección aún no tiene contenido escrito)</p>'
+                      __html: sanitizarHtml(seccionActual.content) || '<p style="font-style: italic; opacity: 0.6;">(Esta sección aún no tiene contenido escrito)</p>'
                     }}
                   />
                 </div>
