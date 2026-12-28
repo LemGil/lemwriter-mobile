@@ -12,6 +12,13 @@ updates:
       - "dependencies"
     commit-message:
       prefix: "deps"
+    # Tiptap publica todas sus extensiones en lockstep y cada una exige
+    # @tiptap/core en versión exacta: subirlas por separado rompe los peers
+    # (ver PR #8). Se agrupan en un solo PR.
+    groups:
+      tiptap:
+        patterns:
+          - "@tiptap/*"
 
   - package-ecosystem: "github-actions"
     directory: "/"
