@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^7.0.1",
-    "@capacitor/core": "^8.5.1",
+    "@capacitor/core": "^9.2.1",
     "@capacitor/filesystem": "^8.1.4",
     "@capacitor/share": "^8.0.3",
     "@google/genai": "^3.12.0",
