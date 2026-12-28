@@ -22,12 +22,12 @@
 // been externalized for browser compatibility».)
 
 import * as ed from '@noble/ed25519'
-import { sha256, sha512 } from '@noble/hashes/sha2'
-import { bytesToHex } from '@noble/hashes/utils'
+import { sha256, sha512 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 
-// noble ed25519 en modo síncrono (igual que la app del estudiante):
-// sin esto, firmar y derivar la llave pública serían asíncronos.
-ed.etc.sha512Sync = (...mensajes: Uint8Array[]) => sha512(ed.etc.concatBytes(...mensajes))
+// @noble/ed25519 v3 en modo síncrono: sin asignar ed.hashes.sha512,
+// firmar y derivar la llave pública serían asíncronos.
+ed.hashes.sha512 = sha512
 
 // ---------------------------------------------------------------------------
 // Utilidades puras (texto y base64url, como en la app)
