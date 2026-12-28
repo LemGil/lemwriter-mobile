@@ -9,3 +9,13 @@ dist
 !.dev.vars.example
 !.env.example
 *.zip
+
+# IDEs y Android Studio
+.idea/
+*.iml
+local.properties
+android/local.properties
+
+# Claves de firma (nunca al repo)
+*.keystore
+*.jks
