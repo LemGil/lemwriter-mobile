@@ -1,7 +1,10 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">LemWriter</string>
-    <string name="title_activity_main">LemWriter</string>
+    <!-- La carpeta android/ versionada es la de LemWriter Local (los
+         workflows de APK compilan con BUILD_LOCAL=1 y el applicationId
+         com.lemgil.lemwriter.local). cap sync no reescribe estos valores. -->
+    <string name="app_name">LemWriter Local</string>
+    <string name="title_activity_main">LemWriter Local</string>
     <string name="package_name">com.lemgil.lemwriter</string>
     <string name="custom_url_scheme">com.lemgil.lemwriter</string>
 </resources>

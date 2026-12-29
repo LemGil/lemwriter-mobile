@@ -1,5 +1,15 @@
 apply plugin: 'com.android.application'
-apply plugin: 'org.jetbrains.kotlin.android'
+
+// Capacitor 9 / AGP 9.4.1 trae Kotlin integrado: los plugins con código
+// Kotlin (p. ej. @capacitor/filesystem, bloque kotlin { jvmToolchain(21) })
+// funcionan sin aplicar org.jetbrains.kotlin.android a mano; hacerlo
+// choca con la extensión kotlin que AGP ya registra en este módulo.
+// Sabor Local: el applicationId se decide aquí (cap sync NO reescribe el
+// applicationId versionado; eso solo pasa con cap add). Los workflows de
+// APK compilan con BUILD_LOCAL=1 → com.lemgil.lemwriter.local.
+def isLocalBuild = (System.getenv('BUILD_LOCAL') == '1')
+def localAppId = 'com.lemgil.lemwriter.local'
+def baseAppId = 'com.lemgil.lemwriter'
 
 // ---------------------------------------------------------------------------
 // Versión única (fuente: el tag git, p. ej. local-v1.2.0 o v1.2.0)
@@ -35,7 +45,7 @@ android {
     namespace = "com.lemgil.lemwriter"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.lemgil.lemwriter"
+        applicationId isLocalBuild ? localAppId : baseAppId
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersionCode
@@ -65,7 +75,9 @@ android {
             // reglas -keep. Se deja apagado hasta probar proguard-rules.pro
             // en un dispositivo (ver docs/RELEASES.md).
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // AGP 9 ya no acepta proguard-android.txt (trae -dontoptimize);
+            // la plantilla Capacitor 9 usa la variante -optimize.
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }
