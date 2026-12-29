@@ -139,6 +139,8 @@ function aProyectoApp(p: FolderProyecto): OfflineProyecto {
     type: p.tipo,
     academia_id: p.academia_id,
     academia_autor: p.academia_autor,
+    academia_nivel: p.academia_nivel,
+    academia_nivel_orden: p.academia_nivel_orden,
     created_at: p.fecha_creacion,
     updated_at: p.ultima_actualizacion
   }
@@ -183,11 +185,13 @@ async function persistirProyecto(proyecto: OfflineProyecto): Promise<void> {
         fecha_creacion: fechaDe(proyecto.created_at),
         ultima_actualizacion: fechaDe(proyecto.updated_at),
         academia_id: proyecto.academia_id,
-        academia_autor: proyecto.academia_autor
+        academia_autor: proyecto.academia_autor,
+        academia_nivel: proyecto.academia_nivel,
+        academia_nivel_orden: proyecto.academia_nivel_orden
       })
       return
     }
-    const cambios: { titulo?: string; tipo?: string; academia_id?: string; academia_autor?: string } = {}
+    const cambios: { titulo?: string; tipo?: string; academia_id?: string; academia_autor?: string; academia_nivel?: string; academia_nivel_orden?: number } = {}
     if (proyecto.title && proyecto.title !== existente.titulo) cambios.titulo = proyecto.title
     if (proyecto.type && proyecto.type !== existente.tipo) cambios.tipo = proyecto.type
     if ((proyecto.academia_id ?? '') !== (existente.academia_id ?? '')) {
@@ -195,6 +199,12 @@ async function persistirProyecto(proyecto: OfflineProyecto): Promise<void> {
     }
     if ((proyecto.academia_autor ?? '') !== (existente.academia_autor ?? '')) {
       cambios.academia_autor = proyecto.academia_autor ?? ''
+    }
+    if ((proyecto.academia_nivel ?? '') !== (existente.academia_nivel ?? '')) {
+      cambios.academia_nivel = proyecto.academia_nivel ?? ''
+    }
+    if (proyecto.academia_nivel_orden !== existente.academia_nivel_orden) {
+      cambios.academia_nivel_orden = proyecto.academia_nivel_orden
     }
     if (Object.keys(cambios).length > 0) {
       await store.actualizarProyecto(proyecto.id, cambios)

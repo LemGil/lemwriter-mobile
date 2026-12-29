@@ -31,6 +31,10 @@ export interface FolderProyecto {
   academia_id?: string
   /** Autor visible de la academia en la app del estudiante. */
   academia_autor?: string
+  /** Nivel de la academia en la app del estudiante (nombre). */
+  academia_nivel?: string
+  /** Orden del nivel en la app del estudiante. */
+  academia_nivel_orden?: number
   fecha_creacion: string
   ultima_actualizacion: string
   carpeta: string // ruta relativa: "<carpetaTipo>/<carpetaProyecto>"
@@ -536,6 +540,8 @@ export class FolderStore {
       ultima_actualizacion?: string
       academia_id?: string
       academia_autor?: string
+      academia_nivel?: string
+      academia_nivel_orden?: number
     }
   ): Promise<FolderProyecto> {
     const carpetaTipo = TIPO_A_CARPETA[tipo]
@@ -554,6 +560,8 @@ export class FolderStore {
       estado,
       academia_id: opciones?.academia_id,
       academia_autor: opciones?.academia_autor,
+      academia_nivel: opciones?.academia_nivel,
+      academia_nivel_orden: opciones?.academia_nivel_orden,
       fecha_creacion: opciones?.fecha_creacion ?? hoy(),
       ultima_actualizacion: opciones?.ultima_actualizacion ?? hoy(),
       carpeta: `${carpetaTipo}/${nombre}`,
@@ -571,6 +579,8 @@ export class FolderStore {
       estado: p.estado,
       ...(p.academia_id ? { academia_id: p.academia_id } : {}),
       ...(p.academia_autor ? { academia_autor: p.academia_autor } : {}),
+      ...(p.academia_nivel ? { academia_nivel: p.academia_nivel } : {}),
+      ...(p.academia_nivel_orden !== undefined ? { academia_nivel_orden: p.academia_nivel_orden } : {}),
       fecha_creacion: p.fecha_creacion,
       ultima_actualizacion: p.ultima_actualizacion,
       formato: 1,
@@ -599,6 +609,8 @@ export class FolderStore {
             estado: String(d.estado ?? 'en_progreso'),
             ...(d.academia_id ? { academia_id: String(d.academia_id) } : {}),
             ...(d.academia_autor ? { academia_autor: String(d.academia_autor) } : {}),
+            ...(d.academia_nivel ? { academia_nivel: String(d.academia_nivel) } : {}),
+            ...(typeof d.academia_nivel_orden === 'number' ? { academia_nivel_orden: d.academia_nivel_orden } : {}),
             fecha_creacion: String(d.fecha_creacion ?? hoy()),
             ultima_actualizacion: String(d.ultima_actualizacion ?? hoy()),
             carpeta: `${carpetaTipo}/${nombre}`,
@@ -649,6 +661,8 @@ export class FolderStore {
       estado?: string
       academia_id?: string
       academia_autor?: string
+      academia_nivel?: string
+      academia_nivel_orden?: number
     }
   ): Promise<FolderProyecto> {
     const p = await this.buscarProyecto(id)
@@ -674,6 +688,10 @@ export class FolderStore {
       academia_id: cambios.academia_id !== undefined ? cambios.academia_id || undefined : p.academia_id,
       academia_autor:
         cambios.academia_autor !== undefined ? cambios.academia_autor || undefined : p.academia_autor,
+      academia_nivel:
+        cambios.academia_nivel !== undefined ? cambios.academia_nivel || undefined : p.academia_nivel,
+      academia_nivel_orden:
+        cambios.academia_nivel_orden !== undefined ? cambios.academia_nivel_orden : p.academia_nivel_orden,
       carpeta: carpetaDestino,
       ultima_actualizacion: hoy(),
     }

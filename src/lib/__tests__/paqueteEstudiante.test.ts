@@ -109,4 +109,20 @@ describe('Construcción del paquete (formato de la app del estudiante)', () => {
     })
     expect('autor' in sinAutor.academia).toBe(false)
   })
+
+  it('con nivel viaja como nivel/nivelOrden (lo que la app del estudiante organiza)', () => {
+    const { paquete: conNivel } = construirPaquete({
+      identificador: 'lemgil-14',
+      titulo: 'Descodificando el Reposo',
+      secciones,
+      nivel: { nombre: 'Nivel 2', orden: 2 }
+    })
+    expect(conNivel.academia.nivel).toBe('Nivel 2')
+    expect(conNivel.academia.nivelOrden).toBe(2)
+  })
+
+  it('sin nivel no incluye los campos (paquete como antes)', () => {
+    expect('nivel' in paquete.academia).toBe(false)
+    expect('nivelOrden' in paquete.academia).toBe(false)
+  })
 })
