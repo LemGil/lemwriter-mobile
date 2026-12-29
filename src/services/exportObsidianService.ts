@@ -12,6 +12,7 @@
 //     estudios/
 //     videos/
 //     libros/
+//     academia/
 
 import JSZip from 'jszip';
 
@@ -45,6 +46,7 @@ const TYPE_TO_FOLDER: Record<string, string> = {
   estudio:    'estudios',
   video:      'videos',
   libro:      'libros',
+  academia:   'academia',
 };
 
 function normalizeType(rawType: string | undefined | null): string | null {
@@ -56,6 +58,7 @@ function normalizeType(rawType: string | undefined | null): string | null {
   if (t === 'estudio')                        return 'estudio';
   if (t === 'video')                          return 'video';
   if (t === 'libro')                          return 'libro';
+  if (t === 'academia')                       return 'academia';
   return null; // tipo desconocido — no exportar
 }
 
@@ -270,6 +273,7 @@ export const OBSIDIAN_CARPETAS = [
   'estudios',
   'videos',
   'libros',
+  'academia',
   'otros',
 ] as const;
 
