@@ -150,8 +150,14 @@ export async function publicarProyectoEnAcademia(opciones: {
   const ordenadas = [...secciones].sort((a, b) => a.order_index - b.order_index)
 
   // 1. El curso: se crea o se actualiza en el mismo lugar (lemwriter_id).
+  //    El orden solo se conserva si el curso sigue en el MISMO nivel: si
+  //    se publica en otro nivel (p. ej. Nivel I), conservar el orden del
+  //    nivel anterior lo deja mal ubicado/bloqueado en la lista del
+  //    estudiante. Al cambiar de nivel (o si es nuevo) va al final del
+  //    nivel destino, igual que un curso recién creado.
   const existente = await buscarCursoEnlazado(proyectoId)
-  let ordenCurso = existente?.orden ?? null
+  const mismoNivel = existente != null && existente.nivel_id === nivelId
+  let ordenCurso = mismoNivel ? existente.orden : null
   if (ordenCurso == null) {
     const { data: ultimo } = await supabase
       .from('cursos')
