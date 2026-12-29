@@ -29,7 +29,10 @@ try {
     }
 } catch (Exception ignored) {}
 def appVersionName = tagVersion.find() ? "${tagVersion.group(1)}.${tagVersion.group(2)}.${tagVersion.group(3)}" : pkgVersion
-def computedVersionCode = tagVersion.find() ? (tagVersion.group(1).toInteger() * 10000 + tagVersion.group(2).toInteger() * 100 + tagVersion.group(3).toInteger()) : 41
+// Sin tag ni -PversionCode: mínimo monótono para actualizar encima de la
+// instalación del teléfono (APK-41 ya instaló el 41; la 42 repitió 41).
+// Subir este número en cada build manual que se entregue.
+def computedVersionCode = tagVersion.find() ? (tagVersion.group(1).toInteger() * 10000 + tagVersion.group(2).toInteger() * 100 + tagVersion.group(3).toInteger()) : 43
 def appVersionCode = (project.findProperty('versionCode') ?: computedVersionCode).toString().toInteger()
 
 // Firma de release: si existe android/keystore.properties se usa esa clave
