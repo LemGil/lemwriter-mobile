@@ -34,6 +34,11 @@ export interface OfflineProyecto {
   academia_id?: string
   /** Autor visible de la academia en la app del estudiante. */
   academia_autor?: string
+  /** Nivel de la academia en la app del estudiante (nombre, ej. «Nivel 2»);
+   *  viaja en el paquete como academia.nivel. */
+  academia_nivel?: string
+  /** Orden del nivel para ubicarlo en la lista del estudiante. */
+  academia_nivel_orden?: number
 }
 
 export interface OfflineSeccion {

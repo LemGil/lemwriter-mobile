@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getOfflineProjects, saveOrUpdateOfflineProject } from '../lib/dataStore'
 import {
   AUTOR_POR_DEFECTO,
@@ -9,6 +9,7 @@ import {
   compartirPaqueteEstudiante,
   type SeccionParaPaquete
 } from '../lib/paqueteEstudiante'
+import { cargarNivelesAcademia, type NivelAcademia } from '../lib/publicarAcademia'
 
 interface PaqueteEstudianteModalProps {
   /** El Editor trabaja con una vista reducida del proyecto. */
@@ -18,10 +19,17 @@ interface PaqueteEstudianteModalProps {
     type?: string
     academia_id?: string
     academia_autor?: string
+    academia_nivel?: string
+    academia_nivel_orden?: number
   }
   secciones: SeccionParaPaquete[]
   onClose: () => void
-  onGuardado?: (cambios: { academia_id?: string; academia_autor?: string }) => void
+  onGuardado?: (cambios: {
+    academia_id?: string
+    academia_autor?: string
+    academia_nivel?: string
+    academia_nivel_orden?: number
+  }) => void
 }
 
 /**
@@ -36,9 +44,59 @@ interface PaqueteEstudianteModalProps {
 export function PaqueteEstudianteModal({ proyecto, secciones, onClose, onGuardado }: PaqueteEstudianteModalProps) {
   const [identificador, setIdentificador] = useState(proyecto.academia_id ?? '')
   const [autor, setAutor] = useState(proyecto.academia_autor ?? AUTOR_POR_DEFECTO)
+  // Nivel (híbrido): si hay conexión se elige de la lista de la Academia
+  // (los mismos nombres y orden que en «Publicar»); si no, se escribe a
+  // mano. El campo es opcional: vacío = el paquete sale sin nivel, como antes.
+  const [niveles, setNiveles] = useState<NivelAcademia[]>([])
+  const [cargandoNiveles, setCargandoNiveles] = useState(true)
+  const [nivelTexto, setNivelTexto] = useState(proyecto.academia_nivel ?? '')
+  const [nivelOrdenTexto, setNivelOrdenTexto] = useState(
+    proyecto.academia_nivel_orden !== undefined ? String(proyecto.academia_nivel_orden) : ''
+  )
   const [generando, setGenerando] = useState(false)
   const [error, setError] = useState('')
   const [listo, setListo] = useState('')
+
+  useEffect(() => {
+    let vivo = true
+    cargarNivelesAcademia()
+      .then((lista) => {
+        if (!vivo) return
+        setNiveles(lista)
+        // Si el nivel guardado existe en la lista, se precarga desde ahí.
+        const guardado = lista.find((n) => n.nombre === (proyecto.academia_nivel ?? ''))
+        if (guardado) {
+          setNivelTexto(guardado.nombre)
+          setNivelOrdenTexto(String(guardado.orden ?? 0))
+        }
+      })
+      .catch(() => {
+        // Sin conexión o sin sesión: queda el modo manual, sin bloquear.
+      })
+      .finally(() => {
+        if (vivo) setCargandoNiveles(false)
+      })
+    return () => {
+      vivo = false
+    }
+    // Solo al abrir el modal: el nivel precargado viene del proyecto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const elegirNivelDeLista = (idTexto: string) => {
+    const n = niveles.find((x) => x.id === Number(idTexto))
+    if (n) {
+      setNivelTexto(n.nombre)
+      setNivelOrdenTexto(String(n.orden ?? 0))
+    }
+  }
+
+  const nivelParaPaquete = useMemo(() => {
+    const nombre = nivelTexto.trim()
+    if (!nombre) return undefined
+    const ordenNum = Number(nivelOrdenTexto)
+    return { nombre, orden: Number.isFinite(ordenNum) ? ordenNum : 0 }
+  }, [nivelTexto, nivelOrdenTexto])
 
   const idNorm = useMemo(() => normalizarIdentificador(identificador), [identificador])
   const numeroVisible = useMemo(() => numeroVisibleDesdeId(idNorm), [idNorm])
@@ -69,7 +127,7 @@ export function PaqueteEstudianteModal({ proyecto, secciones, onClose, onGuardad
     }
     setGenerando(true)
     try {
-      // El identificador y el autor quedan guardados en el proyecto:
+      // El identificador, el autor y el nivel quedan guardados en el proyecto:
       // la próxima vez ya vienen puestos. Se parte del proyecto completo
       // de la capa de datos (el Editor solo trae una vista reducida).
       const autorLimpio = autor.trim()
@@ -82,21 +140,29 @@ export function PaqueteEstudianteModal({ proyecto, secciones, onClose, onGuardad
           updated_at: new Date().toISOString()
         }),
         academia_id: idNorm,
-        academia_autor: autorLimpio || undefined
+        academia_autor: autorLimpio || undefined,
+        academia_nivel: nivelParaPaquete?.nombre || undefined,
+        academia_nivel_orden: nivelParaPaquete?.orden
       })
-      onGuardado?.({ academia_id: idNorm, academia_autor: autorLimpio || undefined })
+      onGuardado?.({
+        academia_id: idNorm,
+        academia_autor: autorLimpio || undefined,
+        academia_nivel: nivelParaPaquete?.nombre || undefined,
+        academia_nivel_orden: nivelParaPaquete?.orden
+      })
 
       const { paquete, omitidas } = construirPaquete({
         identificador: idNorm,
         titulo: proyecto.title,
         autor: autorLimpio,
-        secciones
+        secciones,
+        nivel: nivelParaPaquete
       })
       const { nombre, rutaLocal } = await compartirPaqueteEstudiante(paquete)
       setListo(
         `✅ Paquete «${nombre}» creado con ${paquete.academia.codigos.length} códigos` +
           (omitidas > 0 ? ` (se omitieron ${omitidas} secciones vacías)` : '') +
-          `. Compártelo por WhatsApp, Bluetooth o USB: el estudiante lo importa en la app Academia del Espíritu y la academia aparece en su lista como ${paquete.academia.numero || 'academia nueva'}.` +
+          `. Compártelo por WhatsApp, Bluetooth o USB: el estudiante lo importa en la app Academia del Espíritu y la academia aparece en su lista como ${paquete.academia.numero || 'academia nueva'}${paquete.academia.nivel ? `, en el nivel ${paquete.academia.nivel}` : ''}.` +
           (rutaLocal
             ? ` También quedó guardado en este teléfono, en Documentos/${rutaLocal}: desde ahí lo puedes importar tú mismo sin buscarlo en ningún chat.`
             : '') +
@@ -178,6 +244,51 @@ export function PaqueteEstudianteModal({ proyecto, secciones, onClose, onGuardad
           placeholder={AUTOR_POR_DEFECTO}
           disabled={generando}
         />
+
+        <label style={estiloEtiqueta}>Nivel en la Academia (opcional)</label>
+        {niveles.length > 0 ? (
+          <>
+            <select
+              value={niveles.find((n) => n.nombre === nivelTexto.trim())?.id ?? ''}
+              onChange={e => elegirNivelDeLista(e.target.value)}
+              disabled={generando}
+              style={estiloInput}
+            >
+              <option value="">— Sin nivel —</option>
+              {niveles.map((n) => (
+                <option key={n.id} value={n.id}>{n.nombre}</option>
+              ))}
+            </select>
+            <p style={{ margin: '0 0 4px', fontSize: '12.5px', color: '#9FB3BC', lineHeight: 1.5 }}>
+              Elige el nivel de la lista de la Academia, igual que en «Publicar». Si prefieres otro nombre, escríbelo abajo.
+            </p>
+          </>
+        ) : (
+          <p style={{ margin: '0 0 4px', fontSize: '12.5px', color: '#9FB3BC', lineHeight: 1.5 }}>
+            {cargandoNiveles
+              ? 'Buscando los niveles de la Academia…'
+              : 'Sin conexión con la Academia: escribe el nivel a mano, tal como lo verá el estudiante.'}
+          </p>
+        )}
+        <input
+          style={estiloInput}
+          value={nivelTexto}
+          onChange={e => setNivelTexto(e.target.value)}
+          placeholder="Nivel 2 (a mano)"
+          disabled={generando}
+        />
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <label style={{ ...estiloEtiqueta, marginTop: 0, marginBottom: 0 }}>Orden</label>
+          <input
+            style={{ ...estiloInput, width: '90px', marginBottom: 0 }}
+            value={nivelOrdenTexto}
+            onChange={e => setNivelOrdenTexto(e.target.value)}
+            placeholder="0"
+            inputMode="numeric"
+            disabled={generando}
+          />
+          <span style={{ fontSize: '12.5px', color: '#9FB3BC' }}>ubica el nivel en la lista del estudiante</span>
+        </div>
 
         {error && (
           <div style={{
