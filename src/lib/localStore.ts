@@ -93,17 +93,20 @@ export async function initLocalStore(adaptador?: FsAdapter): Promise<void> {
 
 async function cargarDesdeCarpetas(): Promise<void> {
   if (!store) store = new FolderStore(crearAdaptador(), carpetaRaizGuardada())
-  await store.asegurarEstructura()
   const carpetas = await store.listarProyectos()
   proyectosCache = carpetas.map(aProyectoApp)
   seccionesCache.clear()
-  for (const p of carpetas) {
-    const secciones = await store.listarSecciones(p.id)
-    seccionesCache.set(
-      p.id,
-      secciones.map((s) => aSeccionApp(p, s))
-    )
-  }
+  // Secciones de todos los proyectos en paralelo (antes una por una:
+  // el arranque esperaba a leer cada .md de cada proyecto en serie).
+  await Promise.all(
+    carpetas.map(async (p) => {
+      const secciones = await store!.listarSecciones(p.id)
+      seccionesCache.set(
+        p.id,
+        secciones.map((s) => aSeccionApp(p, s))
+      )
+    })
+  )
 }
 
 /**

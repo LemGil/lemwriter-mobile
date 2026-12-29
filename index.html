@@ -12,7 +12,10 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="LemWriter" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <script src="https://js.puter.com/v2/"></script>
+    <!-- Sin scripts externos síncronos: en LemWriter Local (offline) un
+         <script src> bloquea el primer pintado hasta que vence la red.
+         Nada en src/ usa window.puter; si se necesita, cargarlo con
+         defer/async solo donde se use. -->
   </head>
   <body>
     <div id="root"></div>
