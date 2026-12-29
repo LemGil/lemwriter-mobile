@@ -22,3 +22,4 @@ android/local.properties
 
 # Firma release (se genera en CI; nunca al repo)
 android/keystore.properties
+.cloudflare/
