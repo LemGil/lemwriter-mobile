@@ -19,6 +19,14 @@ updates:
       tiptap:
         patterns:
           - "@tiptap/*"
+      # Igual que Tiptap: @capacitor/core, android, cli, filesystem y share
+      # deben compartir major (sus peers se exigen entre sí). Subirlos por
+      # separado a la 9.x mientras el resto sigue en 8.x rompe npm ci
+      # (ver PRs #14 y #16). Se agrupan en un solo PR.
+      capacitor:
+        patterns:
+          - "@capacitor/*"
+          - "@capacitor-community/*"
 
   - package-ecosystem: "github-actions"
     directory: "/"
