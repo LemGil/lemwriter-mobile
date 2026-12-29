@@ -513,11 +513,13 @@ export class FolderStore {
 
   async asegurarEstructura(): Promise<void> {
     await this.fs.mkdir(this.raiz)
-    for (const carpeta of Object.values(TIPO_A_CARPETA)) {
-      await this.fs.mkdir(`${this.raiz}/${carpeta}`)
-    }
-    await this.fs.mkdir(`${this.raiz}/respaldos`)
-    await this.fs.mkdir(`${this.raiz}/academia-pendientes`)
+    // En paralelo: son mkdir idempotentes e independientes. En serie esta
+    // función se llamaba varias veces por arranque (init + cada listado).
+    await Promise.all([
+      ...Object.values(TIPO_A_CARPETA).map((carpeta) => this.fs.mkdir(`${this.raiz}/${carpeta}`)),
+      this.fs.mkdir(`${this.raiz}/respaldos`),
+      this.fs.mkdir(`${this.raiz}/academia-pendientes`),
+    ])
   }
 
   private async carpetaLibre(carpetaTipo: string, base: string): Promise<string> {
@@ -590,36 +592,44 @@ export class FolderStore {
 
   async listarProyectos(): Promise<FolderProyecto[]> {
     await this.asegurarEstructura()
-    const proyectos: FolderProyecto[] = []
-    for (const carpetaTipo of Object.values(TIPO_A_CARPETA)) {
-      let entradas: string[] = []
-      try {
-        entradas = await this.fs.readdir(`${this.raiz}/${carpetaTipo}`)
-      } catch {
-        continue
-      }
-      for (const nombre of entradas) {
+    // Tipos, carpetas y proyecto.json en paralelo (antes: todo en serie,
+    // proyecto por proyecto; con muchos proyectos el arranque se alargaba).
+    const porTipo = await Promise.all(
+      Object.values(TIPO_A_CARPETA).map(async (carpetaTipo) => {
+        let entradas: string[] = []
         try {
-          const crudo = await this.fs.readFile(`${this.raiz}/${carpetaTipo}/${nombre}/proyecto.json`)
-          const d = JSON.parse(crudo)
-          proyectos.push({
-            id: String(d.id),
-            titulo: String(d.titulo ?? 'Sin título'),
-            tipo: String(d.tipo ?? ''),
-            estado: String(d.estado ?? 'en_progreso'),
-            ...(d.academia_id ? { academia_id: String(d.academia_id) } : {}),
-            ...(d.academia_autor ? { academia_autor: String(d.academia_autor) } : {}),
-            ...(d.academia_nivel ? { academia_nivel: String(d.academia_nivel) } : {}),
-            ...(typeof d.academia_nivel_orden === 'number' ? { academia_nivel_orden: d.academia_nivel_orden } : {}),
-            fecha_creacion: String(d.fecha_creacion ?? hoy()),
-            ultima_actualizacion: String(d.ultima_actualizacion ?? hoy()),
-            carpeta: `${carpetaTipo}/${nombre}`,
-          })
+          entradas = await this.fs.readdir(`${this.raiz}/${carpetaTipo}`)
         } catch {
-          /* carpeta sin proyecto.json válido: se ignora */
+          return []
         }
-      }
-    }
+        const proyectos = await Promise.all(
+          entradas.map(async (nombre): Promise<FolderProyecto | null> => {
+            try {
+              const crudo = await this.fs.readFile(`${this.raiz}/${carpetaTipo}/${nombre}/proyecto.json`)
+              const d = JSON.parse(crudo)
+              return {
+                id: String(d.id),
+                titulo: String(d.titulo ?? 'Sin título'),
+                tipo: String(d.tipo ?? ''),
+                estado: String(d.estado ?? 'en_progreso'),
+                ...(d.academia_id ? { academia_id: String(d.academia_id) } : {}),
+                ...(d.academia_autor ? { academia_autor: String(d.academia_autor) } : {}),
+                ...(d.academia_nivel ? { academia_nivel: String(d.academia_nivel) } : {}),
+                ...(typeof d.academia_nivel_orden === 'number' ? { academia_nivel_orden: d.academia_nivel_orden } : {}),
+                fecha_creacion: String(d.fecha_creacion ?? hoy()),
+                ultima_actualizacion: String(d.ultima_actualizacion ?? hoy()),
+                carpeta: `${carpetaTipo}/${nombre}`,
+              }
+            } catch {
+              /* carpeta sin proyecto.json válido: se ignora */
+              return null
+            }
+          })
+        )
+        return proyectos.filter((p): p is FolderProyecto => p !== null)
+      })
+    )
+    const proyectos = porTipo.flat()
     proyectos.sort((a, b) => b.ultima_actualizacion.localeCompare(a.ultima_actualizacion))
     return proyectos
   }
@@ -741,21 +751,24 @@ export class FolderStore {
     } catch {
       return []
     }
-    const secciones: FolderSeccion[] = []
-    for (const nombre of nombres) {
-      if (!/^\d{2}-.+\.md$/.test(nombre)) continue
-      const contenido = await this.fs.readFile(`${this.raiz}/${p.carpeta}/${nombre}`)
-      const { datos, cuerpo } = parseFicha(contenido)
-      const orden = Number(datos['orden'] ?? nombre.slice(0, 2))
-      secciones.push({
-        id: datos['seccion_id'] || `sec-${nombre}`,
-        titulo: datos['seccion'] || '',
-        orden,
-        markdown: cuerpo,
-        html: markdownToHtml(cuerpo),
-        archivo: nombre,
-      })
-    }
+    // Lecturas de .md en paralelo (antes una por una).
+    const secciones = await Promise.all(
+      nombres
+        .filter((nombre) => /^\d{2}-.+\.md$/.test(nombre))
+        .map(async (nombre): Promise<FolderSeccion> => {
+          const contenido = await this.fs.readFile(`${this.raiz}/${p.carpeta}/${nombre}`)
+          const { datos, cuerpo } = parseFicha(contenido)
+          const orden = Number(datos['orden'] ?? nombre.slice(0, 2))
+          return {
+            id: datos['seccion_id'] || `sec-${nombre}`,
+            titulo: datos['seccion'] || '',
+            orden,
+            markdown: cuerpo,
+            html: markdownToHtml(cuerpo),
+            archivo: nombre,
+          }
+        })
+    )
     secciones.sort((a, b) => a.orden - b.orden)
     return secciones
   }

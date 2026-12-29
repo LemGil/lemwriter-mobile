@@ -27,11 +27,18 @@ export default function App() {
 
     if (ES_LOCAL) {
       // LemWriter Local: sin ingreso ni nube. Primero se leen las carpetas
-      // (la base de datos) y la app abre directo en Proyectos.
+      // (la base de datos) y la app abre directo en Proyectos. La lectura
+      // sigue en segundo plano: si tarda (muchos proyectos, disco lento),
+      // la salida por tiempo deja pasar a Proyectos, que relee las
+      // carpetas al montar y muestra la lista cuando estén.
       setOfflineGuestSession(true)
+      const salida = window.setTimeout(() => setLoading(false), 2500)
       initDataStore()
         .catch((err) => console.error('[LemWriter Local] Error leyendo las carpetas:', err))
-        .finally(() => setLoading(false))
+        .finally(() => {
+          window.clearTimeout(salida)
+          setLoading(false)
+        })
     } else {
       supabase.auth.getSession().then(({ data: { session } }) => {
         setSession(session)
@@ -615,4 +622,3 @@ export default function App() {
     </div>
   )
 }
-
