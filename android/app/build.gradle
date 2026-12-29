@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 // ---------------------------------------------------------------------------
 // Versión única (fuente: el tag git, p. ej. local-v1.2.0 o v1.2.0)
