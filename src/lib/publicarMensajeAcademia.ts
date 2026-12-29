@@ -23,6 +23,7 @@ import {
   publicarEnsenanzaPorMensajeAcademia,
 } from '../mensajeacademia'
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase'
+import { cargarNivelesAcademia } from './publicarAcademia'
 
 const CLAVE_CONFIG_VIEJA = 'lw-mensajeacademia-config-v1'
 const CLAVE_LLAVE = 'lw-mensajeacademia-llave-v1'
@@ -80,11 +81,31 @@ export async function publicarPorMensajeAcademia(opts: {
   })
   if (errorDatos) throw new Error(errorDatos)
 
+  // Nivel canónico: si el nombre elegido coincide con un nivel real de
+  // la Academia, el paquete viaja con SU nombre y orden exactos. Sin
+  // esto, una variante escrita a mano («Nivel I» vs «NIVEL I:
+  // FUNDAMENTOS», o el mismo nombre con otro orden) creaba en el
+  // teléfono del estudiante un segundo grupo con el mismo nombre.
+  let nivelCanonico = opts.nivel
+  if (opts.nivel) {
+    try {
+      const nivelesReales = await cargarNivelesAcademia()
+      const coincidencia = nivelesReales.find(
+        (n) => n.nombre.trim().toLowerCase() === opts.nivel!.nombre.trim().toLowerCase(),
+      )
+      if (coincidencia) {
+        nivelCanonico = { nombre: coincidencia.nombre, orden: coincidencia.orden ?? 0 }
+      }
+    } catch {
+      // Sin conexión con la Academia: se conserva el nivel elegido.
+    }
+  }
+
   const { paquete, omitidas } = construirPaquete({
     identificador: opts.identificador,
     titulo: opts.titulo,
     secciones: opts.secciones,
-    nivel: opts.nivel,
+    nivel: nivelCanonico,
   })
   const llave = cargarLlaveMaestro(llaveJson)
   await publicarEnsenanzaPorMensajeAcademia(
