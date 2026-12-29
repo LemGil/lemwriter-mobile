@@ -62,10 +62,8 @@ jobs:
 
       - name: Compilar la APK (debug)
         working-directory: android
-        env:
-          # Gradle decide el applicationId Local con esta variable
-          # (ver android/app/build.gradle); sin ella saldría com.lemgil.lemwriter.
-          BUILD_LOCAL: '1'
+        # El applicationId es fijo com.lemgil.lemwriter (ver
+        # android/app/build.gradle); no depende de BUILD_LOCAL.
         run: ./gradlew assembleDebug
 
       - name: Preparar la clave de firma fija

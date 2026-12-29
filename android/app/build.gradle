@@ -4,12 +4,12 @@ apply plugin: 'com.android.application'
 // Kotlin (p. ej. @capacitor/filesystem, bloque kotlin { jvmToolchain(21) })
 // funcionan sin aplicar org.jetbrains.kotlin.android a mano; hacerlo
 // choca con la extensión kotlin que AGP ya registra en este módulo.
-// Sabor Local: el applicationId se decide aquí (cap sync NO reescribe el
-// applicationId versionado; eso solo pasa con cap add). Los workflows de
-// APK compilan con BUILD_LOCAL=1 → com.lemgil.lemwriter.local.
-def isLocalBuild = (System.getenv('BUILD_LOCAL') == '1')
-def localAppId = 'com.lemgil.lemwriter.local'
-def baseAppId = 'com.lemgil.lemwriter'
+// applicationId FIJO com.lemgil.lemwriter: es el paquete con el que Lem
+// Writer Local siempre se instaló en el teléfono (así salió en 86c1d3c y
+// en todos los builds previos). Cambiarlo a .local lo convierte en otra
+// app: se instala aparte y no hereda el acceso a Documentos/LemWriter
+// (verificado en la APK-39). No volver a derivarlo de BUILD_LOCAL.
+def appIdFijo = 'com.lemgil.lemwriter'
 
 // ---------------------------------------------------------------------------
 // Versión única (fuente: el tag git, p. ej. local-v1.2.0 o v1.2.0)
@@ -29,7 +29,7 @@ try {
     }
 } catch (Exception ignored) {}
 def appVersionName = tagVersion.find() ? "${tagVersion.group(1)}.${tagVersion.group(2)}.${tagVersion.group(3)}" : pkgVersion
-def computedVersionCode = tagVersion.find() ? (tagVersion.group(1).toInteger() * 10000 + tagVersion.group(2).toInteger() * 100 + tagVersion.group(3).toInteger()) : 1
+def computedVersionCode = tagVersion.find() ? (tagVersion.group(1).toInteger() * 10000 + tagVersion.group(2).toInteger() * 100 + tagVersion.group(3).toInteger()) : 41
 def appVersionCode = (project.findProperty('versionCode') ?: computedVersionCode).toString().toInteger()
 
 // Firma de release: si existe android/keystore.properties se usa esa clave
@@ -45,7 +45,7 @@ android {
     namespace = "com.lemgil.lemwriter"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId isLocalBuild ? localAppId : baseAppId
+        applicationId appIdFijo
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersionCode

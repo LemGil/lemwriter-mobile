@@ -114,9 +114,8 @@ jobs:
         working-directory: android
         env:
           GITHUB_REF_NAME: ${{ steps.version.outputs.tag }}
-          # Gradle decide el applicationId Local con esta variable
-          # (ver android/app/build.gradle); sin ella saldría com.lemgil.lemwriter.
-          BUILD_LOCAL: '1'
+          # El applicationId es fijo com.lemgil.lemwriter (ver
+          # android/app/build.gradle); no depende de BUILD_LOCAL.
         run: ./gradlew assembleRelease -PversionCode=${{ github.run_number }}
 
       - name: Verificar firma y versión de la APK
