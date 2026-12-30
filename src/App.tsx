@@ -89,7 +89,7 @@ export default function App() {
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'linear-gradient(180deg, #1A3A4A 0%, #122834 100%)',
+        background: 'linear-gradient(180deg, #1A3A4A 0%, #10252F 100%)',
         padding: '24px',
         textAlign: 'center'
       }}>
@@ -109,14 +109,14 @@ export default function App() {
               width: '92px',
               height: '92px',
               borderRadius: '50%',
-              border: '2px solid #C9A24A',
-              boxShadow: '0 0 20px rgba(201, 162, 74, 0.45)',
+              border: '2px solid #C8A75D',
+              boxShadow: '0 0 20px rgba(200, 167, 93, 0.45)',
               objectFit: 'cover'
             }}
           />
         </div>
         <h1 style={{
-          color: '#C9A24A',
+          color: '#C8A75D',
           fontFamily: "'Cinzel', Georgia, serif",
           fontSize: '26px',
           fontWeight: 700,
@@ -127,10 +127,10 @@ export default function App() {
           justifyContent: 'center',
           gap: '8px'
         }}>
-          LemWriter <span style={{ fontSize: '12px', fontWeight: 600, color: '#DFBE72', background: 'rgba(201, 162, 74, 0.15)', border: '1px solid rgba(201, 162, 74, 0.4)', padding: '2px 7px', borderRadius: '5px', fontFamily: "'Inter', sans-serif" }}>v1.1</span>
+          LemWriter <span style={{ fontSize: '12px', fontWeight: 600, color: '#C8A75D', background: 'rgba(200, 167, 93, 0.15)', border: '1px solid rgba(200, 167, 93, 0.4)', padding: '2px 7px', borderRadius: '5px', fontFamily: "'Inter', sans-serif" }}>v1.1</span>
         </h1>
         <p style={{
-          color: '#9BB0BD',
+          color: '#D9D9D9',
           fontSize: '13px',
           fontFamily: "'Inter', sans-serif",
           letterSpacing: '0.5px'
@@ -142,17 +142,17 @@ export default function App() {
           display: 'flex',
           alignItems: 'center',
           gap: '8px',
-          color: '#C9A24A',
+          color: '#C8A75D',
           fontSize: '13px',
           fontStyle: 'italic',
-          fontFamily: "'Crimson Pro', serif"
+          fontFamily: "'Inter', sans-serif"
         }}>
           <span className="anim-spin" style={{
             display: 'inline-block',
             width: '14px',
             height: '14px',
-            border: '2px solid rgba(201, 162, 74, 0.3)',
-            borderTopColor: '#C9A24A',
+            border: '2px solid rgba(200, 167, 93, 0.3)',
+            borderTopColor: '#C8A75D',
             borderRadius: '50%'
           }} />
           Iniciando santuario de escritura...
@@ -198,7 +198,7 @@ export default function App() {
 
   return (
     <div style={{
-      background: 'linear-gradient(180deg, #1A3A4A 0%, #142C38 100%)',
+      background: 'linear-gradient(180deg, #1A3A4A 0%, #10252F 100%)',
       minHeight: '100dvh',
       display: 'flex',
       flexDirection: 'column',
@@ -210,9 +210,9 @@ export default function App() {
       {/* Header Rediseñado */}
       <header style={{
         padding: '14px 18px',
-        background: 'rgba(30, 61, 79, 0.95)',
+        background: 'rgba(26, 58, 74, 0.95)',
         backdropFilter: 'blur(8px)',
-        borderBottom: '1px solid rgba(201, 162, 74, 0.3)',
+        borderBottom: '1px solid rgba(200, 167, 93, 0.3)',
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
@@ -234,15 +234,15 @@ export default function App() {
               width: '38px',
               height: '38px',
               borderRadius: '50%',
-              border: '2px solid #C9A24A',
-              boxShadow: '0 0 10px rgba(201, 162, 74, 0.35)',
+              border: '2px solid #C8A75D',
+              boxShadow: '0 0 10px rgba(200, 167, 93, 0.35)',
               objectFit: 'cover'
             }}
           />
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{
-                color: '#C9A24A',
+                color: '#C8A75D',
                 fontFamily: "'Cinzel', Georgia, serif",
                 fontSize: '18px',
                 fontWeight: 700,
@@ -254,9 +254,9 @@ export default function App() {
               <span style={{
                 fontSize: '10px',
                 fontWeight: 600,
-                color: '#DFBE72',
-                background: 'rgba(201, 162, 74, 0.15)',
-                border: '1px solid rgba(201, 162, 74, 0.4)',
+                color: '#C8A75D',
+                background: 'rgba(200, 167, 93, 0.15)',
+                border: '1px solid rgba(200, 167, 93, 0.4)',
                 padding: '1px 5px',
                 borderRadius: '4px',
                 fontFamily: "'Inter', sans-serif",
@@ -267,7 +267,7 @@ export default function App() {
               </span>
             </div>
             <span style={{
-              color: '#8E9EA7',
+              color: '#D9D9D9',
               fontSize: '11px',
               fontFamily: "'Inter', sans-serif",
               letterSpacing: '0.3px',
@@ -283,9 +283,9 @@ export default function App() {
             onClick={() => setModalRespaldoAbierto(true)}
             title="Copia de Seguridad y Guardar todos como PDF"
             style={{
-              background: 'linear-gradient(135deg, rgba(201, 162, 74, 0.22) 0%, rgba(30, 61, 79, 0.7) 100%)',
-              border: '1px solid #C9A24A',
-              color: '#DFBE72',
+              background: 'linear-gradient(135deg, rgba(200, 167, 93, 0.22) 0%, rgba(26, 58, 74, 0.7) 100%)',
+              border: '1px solid #C8A75D',
+              color: '#C8A75D',
               padding: '6px 11px',
               borderRadius: '8px',
               cursor: 'pointer',
@@ -299,12 +299,12 @@ export default function App() {
               boxShadow: '0 2px 8px rgba(0,0,0,0.2)'
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.background = 'linear-gradient(135deg, rgba(201, 162, 74, 0.35) 0%, rgba(30, 61, 79, 0.9) 100%)'
+              e.currentTarget.style.background = 'linear-gradient(135deg, rgba(200, 167, 93, 0.35) 0%, rgba(26, 58, 74, 0.9) 100%)'
               e.currentTarget.style.color = '#FFFFFF'
             }}
             onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'linear-gradient(135deg, rgba(201, 162, 74, 0.22) 0%, rgba(30, 61, 79, 0.7) 100%)'
-              e.currentTarget.style.color = '#DFBE72'
+              e.currentTarget.style.background = 'linear-gradient(135deg, rgba(200, 167, 93, 0.22) 0%, rgba(26, 58, 74, 0.7) 100%)'
+              e.currentTarget.style.color = '#C8A75D'
             }}
           >
             <span>📦</span>
@@ -323,9 +323,9 @@ export default function App() {
             }}
             title={isGuest ? 'Salir del modo fuera de línea' : 'Cerrar sesión'}
             style={{
-              background: 'rgba(20, 43, 55, 0.7)',
-              border: '1px solid rgba(201, 162, 74, 0.25)',
-              color: '#9BB0BD',
+              background: 'rgba(16, 37, 47, 0.7)',
+              border: '1px solid rgba(200, 167, 93, 0.25)',
+              color: '#D9D9D9',
               padding: '6px 12px',
               borderRadius: '8px',
               cursor: 'pointer',
@@ -337,12 +337,12 @@ export default function App() {
               gap: '6px'
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.borderColor = '#C9A24A'
-              e.currentTarget.style.color = '#F5F1E8'
+              e.currentTarget.style.borderColor = '#C8A75D'
+              e.currentTarget.style.color = '#F7F3E9'
             }}
             onMouseLeave={(e) => {
-              e.currentTarget.style.borderColor = 'rgba(201, 162, 74, 0.25)'
-              e.currentTarget.style.color = '#9BB0BD'
+              e.currentTarget.style.borderColor = 'rgba(200, 167, 93, 0.25)'
+              e.currentTarget.style.color = '#D9D9D9'
             }}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -375,7 +375,7 @@ export default function App() {
           <span style={{
             position: 'absolute',
             left: '14px',
-            color: '#C9A24A',
+            color: '#C8A75D',
             display: 'flex',
             alignItems: 'center',
             pointerEvents: 'none'
@@ -393,10 +393,10 @@ export default function App() {
             style={{
               width: '100%',
               padding: '13px 40px 13px 44px',
-              background: '#142C38',
-              border: '1px solid rgba(201, 162, 74, 0.25)',
-              borderRadius: '12px',
-              color: '#F5F1E8',
+              background: '#10252F',
+              border: '1px solid rgba(200, 167, 93, 0.25)',
+              borderRadius: '8px',
+              color: '#F7F3E9',
               fontSize: '15px',
               fontFamily: "'Inter', sans-serif",
               boxSizing: 'border-box',
@@ -404,11 +404,11 @@ export default function App() {
               transition: 'border-color 0.2s, box-shadow 0.2s'
             }}
             onFocus={(e) => {
-              e.currentTarget.style.borderColor = '#C9A24A'
-              e.currentTarget.style.boxShadow = '0 0 12px rgba(201, 162, 74, 0.2)'
+              e.currentTarget.style.borderColor = '#C8A75D'
+              e.currentTarget.style.boxShadow = '0 0 12px rgba(200, 167, 93, 0.2)'
             }}
             onBlur={(e) => {
-              e.currentTarget.style.borderColor = 'rgba(201, 162, 74, 0.25)'
+              e.currentTarget.style.borderColor = 'rgba(200, 167, 93, 0.25)'
               e.currentTarget.style.boxShadow = 'none'
             }}
           />
@@ -420,7 +420,7 @@ export default function App() {
                 right: '12px',
                 background: 'none',
                 border: 'none',
-                color: '#8E9EA7',
+                color: '#D9D9D9',
                 cursor: 'pointer',
                 padding: '4px',
                 display: 'flex',
@@ -450,9 +450,9 @@ export default function App() {
               style={{
                 padding: '6px 14px',
                 borderRadius: '20px',
-                border: filtroTipo === 'todos' ? '1px solid #C9A24A' : '1px solid rgba(201, 162, 74, 0.15)',
-                background: filtroTipo === 'todos' ? 'rgba(201, 162, 74, 0.18)' : '#1E3D4F',
-                color: filtroTipo === 'todos' ? '#C9A24A' : '#9BB0BD',
+                border: filtroTipo === 'todos' ? '1px solid #C8A75D' : '1px solid rgba(200, 167, 93, 0.15)',
+                background: filtroTipo === 'todos' ? 'rgba(200, 167, 93, 0.18)' : '#1A3A4A',
+                color: filtroTipo === 'todos' ? '#C8A75D' : '#D9D9D9',
                 fontSize: '12px',
                 fontWeight: filtroTipo === 'todos' ? 600 : 400,
                 cursor: 'pointer',
@@ -472,9 +472,9 @@ export default function App() {
                   style={{
                     padding: '6px 14px',
                     borderRadius: '20px',
-                    border: activo ? '1px solid #C9A24A' : '1px solid rgba(201, 162, 74, 0.15)',
-                    background: activo ? 'rgba(201, 162, 74, 0.18)' : '#1E3D4F',
-                    color: activo ? '#C9A24A' : '#9BB0BD',
+                    border: activo ? '1px solid #C8A75D' : '1px solid rgba(200, 167, 93, 0.15)',
+                    background: activo ? 'rgba(200, 167, 93, 0.18)' : '#1A3A4A',
+                    color: activo ? '#C8A75D' : '#D9D9D9',
                     fontSize: '12px',
                     fontWeight: activo ? 600 : 400,
                     cursor: 'pointer',
@@ -525,10 +525,10 @@ export default function App() {
           width: '56px',
           height: '56px',
           borderRadius: '28px',
-          background: 'linear-gradient(135deg, #DFBE72 0%, #C9A24A 50%, #9A7727 100%)',
-          color: '#122834',
+          background: 'linear-gradient(135deg, #C8A75D 0%, #C8A75D 50%, #7A5F22 100%)',
+          color: '#10252F',
           border: 'none',
-          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.4), 0 0 16px rgba(201, 162, 74, 0.4)',
+          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.4), 0 0 16px rgba(200, 167, 93, 0.4)',
           cursor: 'pointer',
           display: 'flex',
           alignItems: 'center',
@@ -543,7 +543,7 @@ export default function App() {
           e.currentTarget.style.transform = 'scale(1)'
         }}
       >
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#122834" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#10252F" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
           <line x1="12" y1="5" x2="12" y2="19"></line>
           <line x1="5" y1="12" x2="19" y2="12"></line>
         </svg>
@@ -568,7 +568,7 @@ export default function App() {
           zIndex: 50,
           background: 'rgba(13, 29, 39, 0.97)',
           backdropFilter: 'blur(10px)',
-          borderTop: '1px solid rgba(201, 162, 74, 0.35)',
+          borderTop: '1px solid rgba(200, 167, 93, 0.35)',
           display: 'flex',
           gap: '8px',
           padding: '7px 10px max(9px, env(safe-area-inset-bottom, 9px))',
@@ -580,10 +580,10 @@ export default function App() {
           style={{
             flex: 1,
             height: '46px',
-            borderRadius: '10px',
-            border: vista === 'proyectos' ? '1px solid #C9A24A' : '1px solid rgba(155, 176, 189, 0.25)',
-            background: vista === 'proyectos' ? 'rgba(201, 162, 74, 0.22)' : 'transparent',
-            color: vista === 'proyectos' ? '#DFBE72' : '#9BB0BD',
+            borderRadius: '8px',
+            border: vista === 'proyectos' ? '1px solid #C8A75D' : '1px solid rgba(155, 176, 189, 0.25)',
+            background: vista === 'proyectos' ? 'rgba(200, 167, 93, 0.22)' : 'transparent',
+            color: vista === 'proyectos' ? '#C8A75D' : '#D9D9D9',
             fontSize: '13px',
             fontWeight: 700,
             fontFamily: "'Cinzel', serif",
@@ -603,9 +603,9 @@ export default function App() {
             flex: 1,
             height: '46px',
             borderRadius: '10px',
-            border: vista === 'biblia' ? '1px solid #C9A24A' : '1px solid rgba(155, 176, 189, 0.25)',
-            background: vista === 'biblia' ? 'rgba(201, 162, 74, 0.22)' : 'transparent',
-            color: vista === 'biblia' ? '#DFBE72' : '#9BB0BD',
+            border: vista === 'biblia' ? '1px solid #C8A75D' : '1px solid rgba(155, 176, 189, 0.25)',
+            background: vista === 'biblia' ? 'rgba(200, 167, 93, 0.22)' : 'transparent',
+            color: vista === 'biblia' ? '#C8A75D' : '#D9D9D9',
             fontSize: '13px',
             fontWeight: 700,
             fontFamily: "'Cinzel', serif",

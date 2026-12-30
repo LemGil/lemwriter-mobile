@@ -1,24 +1,30 @@
 @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Crimson+Pro:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@300;400;500;600;700&display=swap');
 
 :root {
-  /* Ministerial Palette */
-  --gold: #C9A24A;
-  --gold-light: #E2C275;
-  --gold-dark: #9A7727;
-  --gold-glow: rgba(201, 162, 74, 0.25);
-  --gold-border: rgba(201, 162, 74, 0.4);
+  /* LemWriter identity palette */
+  --petroleum: #1A3A4A;
+  --bg-main: #10252F;
+  --gold: #C8A75D;
+  --gold-light: #C8A75D;
+  --gold-dark: #7A5F22;
+  --gold-glow: rgba(200, 167, 93, 0.25);
+  --gold-border: rgba(200, 167, 93, 0.4);
+  --gray-dark: #2E2E2E;
+  --gray-light: #D9D9D9;
+  --white: #FFFFFF;
+  --radius-control: 8px;
+  --radius-card: 12px;
 
-  /* Petroleum & Slate Backgrounds */
-  --bg-main: #1A3A4A;
-  --bg-card: #1E3D4F;
-  --bg-surface: #152E3B;
-  --bg-input: #142B37;
-  --border-subtle: rgba(201, 162, 74, 0.18);
+  /* Surfaces */
+  --bg-card: #1A3A4A;
+  --bg-surface: #10252F;
+  --bg-input: #10252F;
+  --border-subtle: rgba(200, 167, 93, 0.18);
   --border-muted: #2E4B5E;
 
   /* Typography & Accents */
-  --ivory: #F5F1E8;
-  --text-muted: #9BB0BD;
+  --ivory: #F7F3E9;
+  --text-muted: #D9D9D9;
   --text-dim: #647B89;
   --red-rec: #E5484D;
   --green-saved: #30A46C;
@@ -83,7 +89,7 @@ body {
 }
 
 ::selection {
-  background: rgba(201, 162, 74, 0.35);
+  background: rgba(200, 167, 93, 0.35);
   color: #FFFFFF;
 }
 
@@ -91,11 +97,9 @@ body {
 @keyframes pulse-gold {
   0%, 100% {
     transform: scale(1);
-    filter: drop-shadow(0 0 10px rgba(201, 162, 74, 0.4));
   }
   50% {
     transform: scale(1.04);
-    filter: drop-shadow(0 0 24px rgba(201, 162, 74, 0.85));
   }
 }
 
@@ -546,6 +550,9 @@ body {
 .contenido-lectura p {
   margin-bottom: 1.2em;
 }
+.contenido-lectura {
+  font-family: var(--font-crimson);
+}
 .contenido-lectura h1 {
   font-family: var(--font-cinzel);
   font-size: 1.4em;
@@ -808,9 +815,9 @@ body {
   color: #BE185D;
 }
 
-/* Form inputs & buttons */
-input, select, textarea, button {
-  font-family: inherit;
+/* UI controls use Inter even when legacy inline styles specified Cinzel. */
+input, select, textarea, button, label {
+  font-family: var(--font-inter) !important;
 }
 
 

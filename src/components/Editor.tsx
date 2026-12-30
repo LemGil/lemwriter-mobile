@@ -1092,7 +1092,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
       display: 'flex',
       flexDirection: 'column',
       height: '100dvh',
-      background: 'linear-gradient(180deg, #1A3A4A 0%, #122834 100%)',
+      background: 'linear-gradient(180deg, #1A3A4A 0%, #10252F 100%)',
       position: 'relative',
       overflow: 'hidden'
     }}>
@@ -1102,9 +1102,9 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
       {!pantallaCompleta && (
         <header
           style={{
-            background: 'rgba(30, 61, 79, 0.96)',
+            background: 'rgba(26, 58, 74, 0.96)',
             backdropFilter: 'blur(8px)',
-            borderBottom: '1px solid rgba(201, 162, 74, 0.28)',
+            borderBottom: '1px solid rgba(200, 167, 93, 0.28)',
             display: 'flex',
             flexDirection: 'column',
             gap: '8px',
@@ -1120,9 +1120,9 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
               title="Volver a proyectos"
               aria-label="Volver a proyectos"
               style={{
-                background: 'rgba(20, 43, 55, 0.8)',
-                border: '1px solid rgba(201, 162, 74, 0.35)',
-                color: '#C9A24A',
+                background: 'rgba(16, 37, 47, 0.8)',
+                border: '1px solid rgba(200, 167, 93, 0.35)',
+                color: '#C8A75D',
                 width: '36px',
                 height: '36px',
                 borderRadius: '8px',
@@ -1156,7 +1156,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 transition: 'background 0.15s ease'
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(201, 162, 74, 0.12)'
+                e.currentTarget.style.background = 'rgba(200, 167, 93, 0.12)'
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.background = 'transparent'
@@ -1164,7 +1164,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <h1 style={{
-                  color: '#F5F1E8',
+                  color: '#F7F3E9',
                   fontFamily: "'Cinzel', Georgia, serif",
                   fontSize: '15px',
                   fontWeight: 700,
@@ -1178,7 +1178,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                   {proyectoActual.title}
                 </h1>
                 <span style={{
-                  color: '#DFBE72',
+                  color: '#C8A75D',
                   fontSize: '12px',
                   opacity: 0.85,
                   flexShrink: 0
@@ -1219,8 +1219,8 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                       Sermón ({formatearTiempo(tiempoGrabacion)})
                     </span>
                   ) : (
-                    <span style={{ color: '#DFBE72', display: 'flex', alignItems: 'center', gap: '5px', fontWeight: 600 }}>
-                      <span className="anim-dot-pulse" style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#C9A24A', display: 'inline-block' }} />
+                    <span style={{ color: '#C8A75D', display: 'flex', alignItems: 'center', gap: '5px', fontWeight: 600 }}>
+                      <span className="anim-dot-pulse" style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#C8A75D', display: 'inline-block' }} />
                       Dictando ({formatearTiempo(tiempoGrabacion)})
                     </span>
                   )
@@ -1228,16 +1228,16 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                   <span
                     id="editor-status-guardando"
                     style={{
-                      color: '#DFBE72',
+                      color: '#C8A75D',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '4px',
                       fontWeight: 600,
                       fontSize: '10.5px',
-                      background: 'rgba(201, 162, 74, 0.16)',
+                      background: 'rgba(200, 167, 93, 0.16)',
                       padding: '1.5px 7px',
                       borderRadius: '6px',
-                      border: '1px solid rgba(201, 162, 74, 0.35)',
+                      border: '1px solid rgba(200, 167, 93, 0.35)',
                       transition: 'all 0.2s ease'
                     }}
                   >
@@ -1246,8 +1246,8 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                       style={{
                         width: '9px',
                         height: '9px',
-                        border: '1.5px solid rgba(201, 162, 74, 0.3)',
-                        borderTopColor: '#DFBE72',
+                        border: '1.5px solid rgba(200, 167, 93, 0.3)',
+                        borderTopColor: '#C8A75D',
                         borderRadius: '50%',
                         display: 'inline-block'
                       }}
@@ -1310,9 +1310,9 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
               style={{
                 height: '31px',
                 padding: '0 8px',
-                background: 'linear-gradient(135deg, rgba(201, 162, 74, 0.22) 0%, rgba(20, 43, 55, 0.95) 100%)',
-                border: '1px solid rgba(201, 162, 74, 0.45)',
-                color: '#DFBE72',
+                background: 'linear-gradient(135deg, rgba(200, 167, 93, 0.22) 0%, rgba(16, 37, 47, 0.95) 100%)',
+                border: '1px solid rgba(200, 167, 93, 0.45)',
+                color: '#C8A75D',
                 borderRadius: '7px',
                 display: 'flex',
                 alignItems: 'center',
@@ -1327,12 +1327,12 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 boxShadow: '0 1px 4px rgba(0,0,0,0.18)'
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = '#DFBE72'
-                e.currentTarget.style.background = 'rgba(201, 162, 74, 0.3)'
+                e.currentTarget.style.borderColor = '#C8A75D'
+                e.currentTarget.style.background = 'rgba(200, 167, 93, 0.3)'
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = 'rgba(201, 162, 74, 0.45)'
-                e.currentTarget.style.background = 'linear-gradient(135deg, rgba(201, 162, 74, 0.22) 0%, rgba(20, 43, 55, 0.95) 100%)'
+                e.currentTarget.style.borderColor = 'rgba(200, 167, 93, 0.45)'
+                e.currentTarget.style.background = 'linear-gradient(135deg, rgba(200, 167, 93, 0.22) 0%, rgba(16, 37, 47, 0.95) 100%)'
               }}
             >
               <span style={{ fontSize: '12px' }}>✨</span>
@@ -1347,9 +1347,9 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
               style={{
                 height: '31px',
                 padding: '0 8px',
-                background: 'linear-gradient(135deg, rgba(201, 162, 74, 0.2) 0%, rgba(30, 61, 79, 0.9) 100%)',
-                border: '1px solid #C9A24A',
-                color: '#FFE885',
+                background: 'linear-gradient(135deg, rgba(200, 167, 93, 0.2) 0%, rgba(26, 58, 74, 0.9) 100%)',
+                border: '1px solid #C8A75D',
+                color: '#C8A75D',
                 borderRadius: '7px',
                 display: 'flex',
                 alignItems: 'center',
@@ -1364,10 +1364,10 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 boxShadow: '0 1px 4px rgba(0,0,0,0.2)'
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(201, 162, 74, 0.35)'
+                e.currentTarget.style.background = 'rgba(200, 167, 93, 0.35)'
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'linear-gradient(135deg, rgba(201, 162, 74, 0.2) 0%, rgba(30, 61, 79, 0.9) 100%)'
+                e.currentTarget.style.background = 'linear-gradient(135deg, rgba(200, 167, 93, 0.2) 0%, rgba(26, 58, 74, 0.9) 100%)'
               }}
             >
               <span style={{ fontSize: '12px', lineHeight: 1 }}>📑</span>
@@ -1390,9 +1390,9 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
               style={{
                 height: '29px',
                 padding: '0 4px',
-                background: 'rgba(20, 43, 55, 0.85)',
-                border: '1px solid rgba(201, 162, 74, 0.35)',
-                color: '#DFBE72',
+                background: 'rgba(16, 37, 47, 0.85)',
+                border: '1px solid rgba(200, 167, 93, 0.35)',
+                color: '#C8A75D',
                 borderRadius: '6px',
                 display: 'flex',
                 alignItems: 'center',
@@ -1407,12 +1407,12 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 boxShadow: '0 1px 3px rgba(0,0,0,0.12)'
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(201, 162, 74, 0.25)'
-                e.currentTarget.style.borderColor = '#C9A24A'
+                e.currentTarget.style.background = 'rgba(200, 167, 93, 0.25)'
+                e.currentTarget.style.borderColor = '#C8A75D'
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'rgba(20, 43, 55, 0.85)'
-                e.currentTarget.style.borderColor = 'rgba(201, 162, 74, 0.35)'
+                e.currentTarget.style.background = 'rgba(16, 37, 47, 0.85)'
+                e.currentTarget.style.borderColor = 'rgba(200, 167, 93, 0.35)'
               }}
             >
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
@@ -1439,12 +1439,12 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 padding: '0 4px',
                 background:
                   temaEditor === 'diurno'
-                    ? 'linear-gradient(135deg, rgba(255, 235, 179, 0.25) 0%, rgba(20, 43, 55, 0.95) 100%)'
+                    ? 'linear-gradient(135deg, rgba(255, 235, 179, 0.25) 0%, rgba(16, 37, 47, 0.95) 100%)'
                     : temaEditor === 'sepia'
-                    ? 'linear-gradient(135deg, rgba(244, 235, 217, 0.25) 0%, rgba(20, 43, 55, 0.95) 100%)'
-                    : 'rgba(20, 43, 55, 0.85)',
-                border: `1px solid ${temaEditor === 'diurno' ? '#F2C94C' : temaEditor === 'sepia' ? '#D4B37F' : 'rgba(201, 162, 74, 0.35)'}`,
-                color: temaEditor === 'diurno' ? '#FFE885' : temaEditor === 'sepia' ? '#F7DFB7' : '#DFBE72',
+                    ? 'linear-gradient(135deg, rgba(244, 235, 217, 0.25) 0%, rgba(16, 37, 47, 0.95) 100%)'
+                    : 'rgba(16, 37, 47, 0.85)',
+                border: `1px solid ${temaEditor === 'diurno' ? '#F2C94C' : temaEditor === 'sepia' ? '#D4B37F' : 'rgba(200, 167, 93, 0.35)'}`,
+                color: temaEditor === 'diurno' ? '#C8A75D' : temaEditor === 'sepia' ? '#F7DFB7' : '#C8A75D',
                 borderRadius: '6px',
                 display: 'flex',
                 alignItems: 'center',
@@ -1471,7 +1471,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
               style={{
                 height: '29px',
                 padding: '0 4px',
-                background: 'linear-gradient(135deg, rgba(48, 164, 108, 0.25) 0%, rgba(20, 43, 55, 0.95) 100%)',
+                background: 'linear-gradient(135deg, rgba(48, 164, 108, 0.25) 0%, rgba(16, 37, 47, 0.95) 100%)',
                 border: '1px solid rgba(48, 164, 108, 0.5)',
                 color: '#4AE098',
                 borderRadius: '6px',
@@ -1492,7 +1492,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 e.currentTarget.style.borderColor = '#4AE098'
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'linear-gradient(135deg, rgba(48, 164, 108, 0.25) 0%, rgba(20, 43, 55, 0.95) 100%)'
+                e.currentTarget.style.background = 'linear-gradient(135deg, rgba(48, 164, 108, 0.25) 0%, rgba(16, 37, 47, 0.95) 100%)'
                 e.currentTarget.style.borderColor = 'rgba(48, 164, 108, 0.5)'
               }}
             >
@@ -1508,9 +1508,9 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
               style={{
                 height: '29px',
                 padding: '0 4px',
-                background: 'linear-gradient(135deg, rgba(201, 162, 74, 0.30) 0%, rgba(20, 43, 55, 0.95) 100%)',
-                border: '1px solid rgba(201, 162, 74, 0.55)',
-                color: '#DFBE72',
+                background: 'linear-gradient(135deg, rgba(200, 167, 93, 0.30) 0%, rgba(16, 37, 47, 0.95) 100%)',
+                border: '1px solid rgba(200, 167, 93, 0.55)',
+                color: '#C8A75D',
                 borderRadius: '6px',
                 display: 'flex',
                 alignItems: 'center',
@@ -1525,12 +1525,12 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 boxShadow: '0 1px 3px rgba(0,0,0,0.12)'
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(201, 162, 74, 0.38)'
-                e.currentTarget.style.borderColor = '#C9A24A'
+                e.currentTarget.style.background = 'rgba(200, 167, 93, 0.38)'
+                e.currentTarget.style.borderColor = '#C8A75D'
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'linear-gradient(135deg, rgba(201, 162, 74, 0.30) 0%, rgba(20, 43, 55, 0.95) 100%)'
-                e.currentTarget.style.borderColor = 'rgba(201, 162, 74, 0.55)'
+                e.currentTarget.style.background = 'linear-gradient(135deg, rgba(200, 167, 93, 0.30) 0%, rgba(16, 37, 47, 0.95) 100%)'
+                e.currentTarget.style.borderColor = 'rgba(200, 167, 93, 0.55)'
               }}
             >
               <span style={{ fontSize: '11px', lineHeight: 1 }}>✝️</span>
@@ -1545,9 +1545,9 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
               style={{
                 height: '29px',
                 padding: '0 4px',
-                background: 'linear-gradient(135deg, rgba(201, 162, 74, 0.22) 0%, rgba(20, 43, 55, 0.95) 100%)',
-                border: '1px solid rgba(201, 162, 74, 0.45)',
-                color: '#DFBE72',
+                background: 'linear-gradient(135deg, rgba(200, 167, 93, 0.22) 0%, rgba(16, 37, 47, 0.95) 100%)',
+                border: '1px solid rgba(200, 167, 93, 0.45)',
+                color: '#C8A75D',
                 borderRadius: '6px',
                 display: 'flex',
                 alignItems: 'center',
@@ -1562,12 +1562,12 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 boxShadow: '0 1px 3px rgba(0,0,0,0.12)'
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(201, 162, 74, 0.35)'
-                e.currentTarget.style.borderColor = '#C9A24A'
+                e.currentTarget.style.background = 'rgba(200, 167, 93, 0.35)'
+                e.currentTarget.style.borderColor = '#C8A75D'
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'linear-gradient(135deg, rgba(201, 162, 74, 0.22) 0%, rgba(20, 43, 55, 0.95) 100%)'
-                e.currentTarget.style.borderColor = 'rgba(201, 162, 74, 0.45)'
+                e.currentTarget.style.background = 'linear-gradient(135deg, rgba(200, 167, 93, 0.22) 0%, rgba(16, 37, 47, 0.95) 100%)'
+                e.currentTarget.style.borderColor = 'rgba(200, 167, 93, 0.45)'
               }}
             >
               <span style={{ fontSize: '11px', lineHeight: 1 }}>⛶</span>
@@ -1582,9 +1582,9 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
               style={{
                 height: '29px',
                 padding: '0 4px',
-                background: 'rgba(20, 43, 55, 0.85)',
-                border: '1px solid rgba(201, 162, 74, 0.35)',
-                color: '#DFBE72',
+                background: 'rgba(16, 37, 47, 0.85)',
+                border: '1px solid rgba(200, 167, 93, 0.35)',
+                color: '#C8A75D',
                 borderRadius: '6px',
                 display: 'flex',
                 alignItems: 'center',
@@ -1598,12 +1598,12 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 boxShadow: '0 1px 3px rgba(0,0,0,0.12)'
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(201, 162, 74, 0.25)'
-                e.currentTarget.style.borderColor = '#C9A24A'
+                e.currentTarget.style.background = 'rgba(200, 167, 93, 0.25)'
+                e.currentTarget.style.borderColor = '#C8A75D'
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'rgba(20, 43, 55, 0.85)'
-                e.currentTarget.style.borderColor = 'rgba(201, 162, 74, 0.35)'
+                e.currentTarget.style.background = 'rgba(16, 37, 47, 0.85)'
+                e.currentTarget.style.borderColor = 'rgba(200, 167, 93, 0.35)'
               }}
             >
               <span>Compartir</span>
