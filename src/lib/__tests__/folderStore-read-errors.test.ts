@@ -22,6 +22,13 @@ class AdaptadorConFalloDeLecturaDeSecciones extends MemoryFsAdapter {
   }
 }
 
+class AdaptadorConFalloDePermisoEnMetadatos extends MemoryFsAdapter {
+  async readFile(path: string): Promise<string> {
+    if (path.endsWith('/proyecto.json')) throw new Error('EACCES_METADATA')
+    return super.readFile(path)
+  }
+}
+
 describe('lectura de proyectos locales', () => {
   it('devuelve una lista vacía cuando los directorios se leyeron correctamente y no tienen proyectos', async () => {
     const store = new FolderStore(new MemoryFsAdapter(), 'LemWriter')
@@ -44,12 +51,34 @@ describe('lectura de proyectos locales', () => {
     await expect(store.listarSecciones(proyecto.id)).rejects.toThrow('EACCES_SECCIONES')
   })
 
-  it('no oculta una carpeta de proyecto si no puede leer su archivo de metadatos', async () => {
+  it('ignora carpetas incompletas y conserva los proyectos válidos', async () => {
     const fs = new MemoryFsAdapter()
     const store = new FolderStore(fs, 'LemWriter')
-    const proyecto = await store.crearProyecto('sermon', 'Proyecto sin metadatos')
-    await fs.removeFile(`LemWriter/${proyecto.carpeta}/proyecto.json`)
+    const valido = await store.crearProyecto('sermon', 'Proyecto válido')
+    await fs.mkdir('LemWriter/sermones/carpeta-incompleta')
 
-    await expect(store.listarProyectos()).rejects.toThrow('ENOENT')
+    await expect(store.listarProyectos()).resolves.toEqual([
+      expect.objectContaining({ id: valido.id, titulo: 'Proyecto válido' })
+    ])
+  })
+
+  it('ignora metadatos JSON malformados sin bloquear los demás proyectos', async () => {
+    const fs = new MemoryFsAdapter()
+    const store = new FolderStore(fs, 'LemWriter')
+    const valido = await store.crearProyecto('sermon', 'Proyecto válido')
+    await fs.mkdir('LemWriter/sermones/carpeta-malformada')
+    await fs.writeFile('LemWriter/sermones/carpeta-malformada/proyecto.json', '{')
+
+    await expect(store.listarProyectos()).resolves.toEqual([
+      expect.objectContaining({ id: valido.id, titulo: 'Proyecto válido' })
+    ])
+  })
+
+  it('propaga un error real de permisos al leer los metadatos', async () => {
+    const fs = new AdaptadorConFalloDePermisoEnMetadatos()
+    const store = new FolderStore(fs, 'LemWriter')
+    await store.crearProyecto('sermon', 'Proyecto con metadatos inaccesibles')
+
+    await expect(store.listarProyectos()).rejects.toThrow('EACCES_METADATA')
   })
 })

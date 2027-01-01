@@ -603,18 +603,36 @@ export class FolderStore {
     await this.asegurarEstructura()
     // Tipos, carpetas y proyecto.json en paralelo (antes: todo en serie,
     // proyecto por proyecto; con muchos proyectos el arranque se alargaba).
+    const esArchivoNoEncontrado = (error: unknown): boolean => {
+      const detalle = error as { code?: unknown; message?: unknown } | null
+      const texto = `${detalle?.code ?? ''} ${detalle?.message ?? error ?? ''}`
+      return /ENOENT|OS-PLUG-FILE-0008|does not exist|no such file/i.test(texto)
+    }
+
     const porTipo = await Promise.all(
       Object.values(TIPO_A_CARPETA).map(async (carpetaTipo) => {
         const entradas = await this.fs.readdir(`${this.raiz}/${carpetaTipo}`)
         const proyectos = await Promise.all(
-          entradas.map(async (nombre): Promise<FolderProyecto> => {
+          entradas.map(async (nombre): Promise<FolderProyecto | null> => {
             const ruta = `${this.raiz}/${carpetaTipo}/${nombre}/proyecto.json`
-            const crudo = await this.fs.readFile(ruta)
+            let crudo: string
+            try {
+              crudo = await this.fs.readFile(ruta)
+            } catch (error) {
+              if (!esArchivoNoEncontrado(error)) throw error
+              console.warn(`[LemWriter Local] Se ignora una carpeta sin proyecto.json: ${ruta}`)
+              return null
+            }
             let d: any
             try {
               d = JSON.parse(crudo)
-            } catch {
-              throw new Error(`Los metadatos del proyecto no son válidos: ${ruta}`)
+            } catch (error) {
+              console.warn(`[LemWriter Local] Se ignoran metadatos no válidos: ${ruta}`, error)
+              return null
+            }
+            if (!d || typeof d !== 'object' || Array.isArray(d)) {
+              console.warn(`[LemWriter Local] Se ignoran metadatos con formato no válido: ${ruta}`)
+              return null
             }
             return {
               id: String(d.id),
@@ -631,7 +649,7 @@ export class FolderStore {
             }
           })
         )
-        return proyectos
+        return proyectos.filter((p): p is FolderProyecto => p !== null)
       })
     )
     const proyectos = porTipo.flat()
