@@ -26,7 +26,8 @@ import {
   saveOrUpdateOfflineProject,
   getPendingConflicts,
   saveConflict,
-  EditConflict
+  EditConflict,
+  flushDataStore
 } from '../lib/dataStore'
 import { ES_LOCAL } from '../lib/flavor'
 import { htmlATextoCompartible, compartirTextoPlano } from '../lib/compartirSeccion'
@@ -89,6 +90,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
   const [seccionActiva, setSeccionActiva] = useState<Seccion | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [guardadoExitoso, setGuardadoExitoso] = useState(true)
+  const [errorGuardado, setErrorGuardado] = useState<string | null>(null)
   
   // Modales y control de Título del Proyecto
   const [editarProyectoModal, setEditarProyectoModal] = useState(false)
@@ -141,6 +143,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
   const [conflictosProyecto, setConflictosProyecto] = useState<EditConflict[]>(() =>
     getPendingConflicts().filter((c) => c.projectId === proyecto.id)
   )
+  const secuenciaSeleccionRef = useRef(0)
 
   useEffect(() => {
     const handleConflicts = () => {
@@ -556,25 +559,31 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
     }
   }
 
-  function seleccionarSeccion(sec: Seccion) {
+  async function seleccionarSeccion(sec: Seccion, guardarSeccionAnterior = true): Promise<void> {
+    const secuencia = ++secuenciaSeleccionRef.current
+    clearTimeout(autoSaveRef.current)
     // Si hay cambios pendientes en la sección anterior, guardar antes de cambiar
-    if (editor && seccionActivaRef.current && seccionActivaRef.current.id !== sec.id) {
+    if (guardarSeccionAnterior && editor && seccionActivaRef.current && seccionActivaRef.current.id !== sec.id) {
       const html = editor.getHTML()
-      guardar(html, seccionActivaRef.current.id)
+      const guardado = await guardar(html, seccionActivaRef.current.id)
+      if (!guardado || secuencia !== secuenciaSeleccionRef.current) return
     }
 
     setSeccionActiva(sec)
     if (editor?.commands) {
       editor.commands.setContent(sec.content || '')
       setGuardadoExitoso(true)
+      setErrorGuardado(null)
     }
   }
 
-  async function guardar(html: string, secId?: string) {
+  async function guardar(html: string, secId?: string): Promise<boolean> {
     const targetId = secId || seccionActivaRef.current?.id
-    if (!targetId) return
+    if (!targetId) return false
 
     setGuardando(true)
+    setGuardadoExitoso(false)
+    setErrorGuardado(null)
     const nowIso = new Date().toISOString()
     const targetSec = secciones.find((s) => s.id === targetId) || seccionActivaRef.current
 
@@ -583,6 +592,22 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
     setSecciones((prev) =>
       prev.map((s) => (s.id === targetId ? { ...s, content: html, updated_at: nowIso } : s))
     )
+
+    if (ES_LOCAL) {
+      try {
+        await flushDataStore()
+        setGuardadoExitoso(true)
+        return true
+      } catch (err) {
+        console.error('[LemWriter Local] No se confirmó el guardado:', err)
+        setErrorGuardado('No se confirmó la escritura en el dispositivo.')
+        setGuardadoExitoso(false)
+        toast.error('No se pudo guardar en el dispositivo. Reintenta antes de salir.')
+        return false
+      } finally {
+        setGuardando(false)
+      }
+    }
 
     const isOnline = typeof navigator !== 'undefined' && navigator.onLine
 
@@ -622,7 +647,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
             saveConflict(conflict)
             setConflictoActivo(conflict)
             setGuardando(false)
-            return
+            return false
           }
         }
 
@@ -664,7 +689,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
         if (!error) {
           setGuardadoExitoso(true)
           setGuardando(false)
-          return
+          return true
         }
       } catch (e) {
         console.warn('Error guardando en Supabase, encolando offline:', e)
@@ -702,6 +727,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
     })
     setGuardadoExitoso(true)
     setGuardando(false)
+    return true
   }
 
   // Verificación exhaustiva de cambios sin guardar o pendientes de sincronización
@@ -768,7 +794,8 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
     setGuardandoYSalir(true)
     try {
       if (editor && seccionActiva) {
-        await guardar(editor.getHTML())
+        const guardado = await guardar(editor.getHTML(), seccionActiva.id)
+        if (!guardado) return
       }
       setConfirmarSalidaModal(false)
       toast.success('Cambios guardados con éxito', { icon: '💾' })
@@ -1010,7 +1037,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
     saveOfflineSections(proyecto.id, restantes)
 
     if (seccionActiva?.id === idAEliminar) {
-      seleccionarSeccion(restantes[0])
+      seleccionarSeccion(restantes[0], false)
     }
     setEliminarModal(null)
 
@@ -1224,6 +1251,46 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                       Dictando ({formatearTiempo(tiempoGrabacion)})
                     </span>
                   )
+                ) : (ES_LOCAL && errorGuardado) ? (
+                  <div
+                    role="group"
+                    aria-label="Error de guardado"
+                    title={errorGuardado}
+                    style={{
+                      color: '#FED7AA',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      fontWeight: 600,
+                      fontSize: '10.5px',
+                      background: 'rgba(154, 52, 18, 0.35)',
+                      padding: '2px 6px',
+                      borderRadius: '6px',
+                      border: '1px solid rgba(251, 146, 60, 0.55)'
+                    }}
+                  >
+                    <span role="alert" aria-live="assertive" aria-label={errorGuardado}>
+                      No guardado
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (editor && seccionActiva) void guardar(editor.getHTML(), seccionActiva.id)
+                      }}
+                      aria-label="Reintentar el guardado de esta sección"
+                      style={{
+                        border: '1px solid rgba(255, 237, 213, 0.8)',
+                        borderRadius: '5px',
+                        padding: '2px 5px',
+                        background: 'transparent',
+                        color: '#FFF7ED',
+                        font: 'inherit',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Reintentar
+                    </button>
+                  </div>
                 ) : (guardando || !guardadoExitoso) ? (
                   <span
                     id="editor-status-guardando"
@@ -4701,5 +4768,3 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
     </div>
   )
 }
-
-

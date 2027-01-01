@@ -47,18 +47,31 @@ let promesaInit: Promise<void> | null = null
 // Cola única y ordenada de escrituras hacia las carpetas
 let cadena: Promise<unknown> = Promise.resolve()
 const escriturasPendientes = new Set<Promise<unknown>>()
+const erroresEscritura: unknown[] = []
 
 function encolar(tarea: () => Promise<void>): void {
   const ejecucion = cadena.then(tarea, tarea)
-  cadena = ejecucion.catch(() => undefined)
+  cadena = ejecucion.catch((err) => {
+    erroresEscritura.push(err)
+  })
   escriturasPendientes.add(ejecucion)
-  void ejecucion.finally(() => escriturasPendientes.delete(ejecucion))
+  void ejecucion.then(
+    () => escriturasPendientes.delete(ejecucion),
+    () => escriturasPendientes.delete(ejecucion)
+  )
 }
 
 /** Espera a que todas las escrituras encoladas terminen de guardarse. */
 export async function flushLocalStore(): Promise<void> {
   while (escriturasPendientes.size > 0) {
     await Promise.allSettled([...escriturasPendientes])
+  }
+  if (erroresEscritura.length > 0) {
+    const errores = erroresEscritura.splice(0)
+    for (const errorSecundario of errores.slice(1)) {
+      console.error('[LemWriter Local] Falló otra escritura en la misma cola:', errorSecundario)
+    }
+    throw errores[0]
   }
 }
 
@@ -179,71 +192,63 @@ function seccionesOrdenadas(proyectoId: string): OfflineSeccion[] {
 }
 
 async function persistirProyecto(proyecto: OfflineProyecto): Promise<void> {
-  if (!store) return
-  try {
-    const existente = await store.buscarProyecto(proyecto.id)
-    if (!existente) {
-      await store.crearProyecto(proyecto.type || 'sermon', proyecto.title || 'Sin título', 'en_progreso', {
-        id: proyecto.id,
-        fecha_creacion: fechaDe(proyecto.created_at),
-        ultima_actualizacion: fechaDe(proyecto.updated_at),
-        academia_id: proyecto.academia_id,
-        academia_autor: proyecto.academia_autor,
-        academia_nivel: proyecto.academia_nivel,
-        academia_nivel_orden: proyecto.academia_nivel_orden
-      })
-      return
-    }
-    const cambios: { titulo?: string; tipo?: string; academia_id?: string; academia_autor?: string; academia_nivel?: string; academia_nivel_orden?: number } = {}
-    if (proyecto.title && proyecto.title !== existente.titulo) cambios.titulo = proyecto.title
-    if (proyecto.type && proyecto.type !== existente.tipo) cambios.tipo = proyecto.type
-    if ((proyecto.academia_id ?? '') !== (existente.academia_id ?? '')) {
-      cambios.academia_id = proyecto.academia_id ?? ''
-    }
-    if ((proyecto.academia_autor ?? '') !== (existente.academia_autor ?? '')) {
-      cambios.academia_autor = proyecto.academia_autor ?? ''
-    }
-    if ((proyecto.academia_nivel ?? '') !== (existente.academia_nivel ?? '')) {
-      cambios.academia_nivel = proyecto.academia_nivel ?? ''
-    }
-    if (proyecto.academia_nivel_orden !== existente.academia_nivel_orden) {
-      cambios.academia_nivel_orden = proyecto.academia_nivel_orden
-    }
-    if (Object.keys(cambios).length > 0) {
-      await store.actualizarProyecto(proyecto.id, cambios)
-    }
-  } catch (err) {
-    console.error('[LemWriter Local] No se pudo guardar el proyecto en carpetas:', err)
+  if (!store) throw new Error('Almacén local no iniciado')
+  const existente = await store.buscarProyecto(proyecto.id)
+  if (!existente) {
+    await store.crearProyecto(proyecto.type || 'sermon', proyecto.title || 'Sin título', 'en_progreso', {
+      id: proyecto.id,
+      fecha_creacion: fechaDe(proyecto.created_at),
+      ultima_actualizacion: fechaDe(proyecto.updated_at),
+      academia_id: proyecto.academia_id,
+      academia_autor: proyecto.academia_autor,
+      academia_nivel: proyecto.academia_nivel,
+      academia_nivel_orden: proyecto.academia_nivel_orden
+    })
+    return
+  }
+  const cambios: { titulo?: string; tipo?: string; academia_id?: string; academia_autor?: string; academia_nivel?: string; academia_nivel_orden?: number } = {}
+  if (proyecto.title && proyecto.title !== existente.titulo) cambios.titulo = proyecto.title
+  if (proyecto.type && proyecto.type !== existente.tipo) cambios.tipo = proyecto.type
+  if ((proyecto.academia_id ?? '') !== (existente.academia_id ?? '')) {
+    cambios.academia_id = proyecto.academia_id ?? ''
+  }
+  if ((proyecto.academia_autor ?? '') !== (existente.academia_autor ?? '')) {
+    cambios.academia_autor = proyecto.academia_autor ?? ''
+  }
+  if ((proyecto.academia_nivel ?? '') !== (existente.academia_nivel ?? '')) {
+    cambios.academia_nivel = proyecto.academia_nivel ?? ''
+  }
+  if (proyecto.academia_nivel_orden !== existente.academia_nivel_orden) {
+    cambios.academia_nivel_orden = proyecto.academia_nivel_orden
+  }
+  if (Object.keys(cambios).length > 0) {
+    await store.actualizarProyecto(proyecto.id, cambios)
   }
 }
 
 async function persistirSecciones(proyectoId: string): Promise<void> {
-  if (!store) return
-  try {
-    const proyecto = proyectosCache.find((p) => p.id === proyectoId)
-    if (!proyecto) return
-    if (!(await store.buscarProyecto(proyectoId))) {
-      await persistirProyecto(proyecto)
+  if (!store) throw new Error('Almacén local no iniciado')
+  const proyecto = proyectosCache.find((p) => p.id === proyectoId)
+  if (!proyecto) throw new Error(`No se encontró el proyecto local: ${proyectoId}`)
+  if (!(await store.buscarProyecto(proyectoId))) {
+    await persistirProyecto(proyecto)
+  }
+  const deseadas = seccionesOrdenadas(proyectoId)
+  const actuales = await store.listarSecciones(proyectoId)
+  const idsDeseados = new Set(deseadas.map((s) => s.id))
+  for (const actual of actuales) {
+    if (!idsDeseados.has(actual.id)) {
+      await store.eliminarSeccion(proyectoId, actual.id)
     }
-    const deseadas = seccionesOrdenadas(proyectoId)
-    const actuales = await store.listarSecciones(proyectoId)
-    const idsDeseados = new Set(deseadas.map((s) => s.id))
-    for (const actual of actuales) {
-      if (!idsDeseados.has(actual.id)) {
-        await store.eliminarSeccion(proyectoId, actual.id)
-      }
-    }
-    for (const s of deseadas) {
-      await store.guardarSeccion(proyectoId, { id: s.id, titulo: s.title, contentHtml: s.content })
-    }
-    if (deseadas.length > 0) {
-      await store.reordenarSecciones(
-        proyectoId,
-        deseadas.map((s) => s.id)
-      )
-    }
-  } catch (err) {
-    console.error('[LemWriter Local] No se pudieron guardar las secciones en carpetas:', err)
+  }
+  for (const s of deseadas) {
+    await store.guardarSeccion(proyectoId, { id: s.id, titulo: s.title, contentHtml: s.content })
+  }
+  if (deseadas.length > 0) {
+    await store.reordenarSecciones(
+      proyectoId,
+      deseadas.map((s) => s.id)
+    )
   }
 }
 
@@ -285,11 +290,8 @@ export function deleteOfflineProject(projectId: string): void {
   proyectosCache = proyectosCache.filter((p) => p.id !== projectId)
   seccionesCache.delete(projectId)
   encolar(async () => {
-    try {
-      await store?.eliminarProyecto(projectId)
-    } catch (err) {
-      console.error('[LemWriter Local] No se pudo eliminar el proyecto:', err)
-    }
+    if (!store) throw new Error('Almacén local no iniciado')
+    await store.eliminarProyecto(projectId)
   })
 }
 
@@ -307,9 +309,19 @@ export function saveOfflineSections(projectId: string, sections: OfflineSeccion[
 
 export function saveOfflineSectionContent(projectId: string, sectionId: string, content: string): void {
   const secciones = seccionesCache.get(projectId)
-  if (!secciones) return
+  if (!secciones) {
+    encolar(async () => {
+      throw new Error(`No se cargaron las secciones del proyecto ${projectId}`)
+    })
+    return
+  }
   const idx = secciones.findIndex((s) => s.id === sectionId)
-  if (idx < 0) return
+  if (idx < 0) {
+    encolar(async () => {
+      throw new Error(`No se encontró la sección ${sectionId} del proyecto ${projectId}`)
+    })
+    return
+  }
   const ahora = new Date().toISOString()
   secciones[idx] = { ...secciones[idx], content, updated_at: ahora }
   const pIdx = proyectosCache.findIndex((p) => p.id === projectId)
@@ -318,11 +330,8 @@ export function saveOfflineSectionContent(projectId: string, sectionId: string, 
   }
   const sec = secciones[idx]
   encolar(async () => {
-    try {
-      await store?.guardarSeccion(projectId, { id: sec.id, titulo: sec.title, contentHtml: sec.content })
-    } catch (err) {
-      console.error('[LemWriter Local] No se pudo guardar la sección:', err)
-    }
+    if (!store) throw new Error('Almacén local no iniciado')
+    await store.guardarSeccion(projectId, { id: sec.id, titulo: sec.title, contentHtml: sec.content })
   })
 }
 
@@ -351,11 +360,8 @@ export function deleteOfflineSection(projectId: string, sectionId: string): void
   const secciones = (seccionesCache.get(projectId) ?? []).filter((s) => s.id !== sectionId)
   seccionesCache.set(projectId, secciones)
   encolar(async () => {
-    try {
-      await store?.eliminarSeccion(projectId, sectionId)
-    } catch (err) {
-      console.error('[LemWriter Local] No se pudo eliminar la sección:', err)
-    }
+    if (!store) throw new Error('Almacén local no iniciado')
+    await store.eliminarSeccion(projectId, sectionId)
   })
 }
 

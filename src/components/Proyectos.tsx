@@ -164,16 +164,19 @@ export default function Proyectos({
     queryClient.invalidateQueries({ queryKey: ['proyectos'] })
   }
 
-  const { data: proyectos = [], isLoading: loading } = useQuery({
+  const {
+    data: proyectos = [],
+    isLoading: loading,
+    isError: errorLecturaProyectos,
+    refetch: reintentarLecturaProyectos
+  } = useQuery({
     queryKey: ['proyectos'],
     queryFn: async () => {
       // LemWriter Local: la lista sale siempre de las carpetas. Se releen
       // al pedir la lista: si la lectura del arranque salió mal, la
       // pantalla se sana sola sin reiniciar la app.
       if (ES_LOCAL) {
-        await refrescarDataStore().catch((e) =>
-          console.warn('[LemWriter Local] No se pudieron leer las carpetas:', e)
-        )
+        await refrescarDataStore()
         return getOfflineProjects() as Proyecto[]
       }
       // Si estamos sin conexión o en modo offline, retornar caché local
@@ -197,7 +200,8 @@ export default function Proyectos({
         console.warn('Usando proyectos locales por fallo de red:', err)
         return getOfflineProjects() as Proyecto[]
       }
-    }
+    },
+    retry: false
   })
 
   const proyectosAcademiaIds = proyectos
@@ -466,6 +470,63 @@ export default function Proyectos({
 
   return (
     <div style={{ marginTop: '8px' }}>
+      {ES_LOCAL && errorLecturaProyectos && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          style={{
+            marginBottom: '14px',
+            padding: '14px',
+            border: '1px solid #D97706',
+            borderLeft: '4px solid #F59E0B',
+            borderRadius: '10px',
+            background: 'rgba(120, 53, 15, 0.35)',
+            color: '#FFF7ED',
+            lineHeight: 1.5
+          }}
+        >
+          <strong>No se pudieron leer tus proyectos.</strong>
+          <p style={{ margin: '6px 0 12px' }}>
+            Esto no significa que la carpeta esté vacía; no se ha borrado ningún archivo. Revisa el
+            acceso al almacenamiento e inténtalo de nuevo.
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => { void reintentarLecturaProyectos() }}
+              aria-label="Reintentar lectura de proyectos"
+              style={{
+                border: '1px solid #FCD34D',
+                borderRadius: '8px',
+                padding: '9px 12px',
+                background: '#FCD34D',
+                color: '#142B37',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              Reintentar lectura
+            </button>
+            <button
+              type="button"
+              onClick={handlePedirPermisoCarpetas}
+              aria-label="Revisar acceso a las carpetas de LemWriter"
+              style={{
+                border: '1px solid rgba(252, 211, 77, 0.75)',
+                borderRadius: '8px',
+                padding: '9px 12px',
+                background: 'transparent',
+                color: '#FFF7ED',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              Revisar acceso
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 1. Línea Superior: Conteo de Mensajes y Filtro Activo */}
       <div style={{
         display: 'flex',
@@ -652,7 +713,7 @@ export default function Proyectos({
       )}
 
       {/* LemWriter Local: aviso de permiso de carpetas (lista vacía tras reinstalar) */}
-      {ES_LOCAL && !loading && proyectos.length === 0 && !avisoPermisoCerrado && (
+      {ES_LOCAL && !loading && !errorLecturaProyectos && proyectos.length === 0 && !avisoPermisoCerrado && (
         <div
           style={{
             marginBottom: '14px',
@@ -798,7 +859,7 @@ export default function Proyectos({
       </div>
 
       {/* Estado Vacío Ilustrado */}
-      {filtrados.length === 0 && (
+      {filtrados.length === 0 && !errorLecturaProyectos && (
         <div className="anim-up" style={{
           textAlign: 'center',
           padding: '48px 20px',
@@ -1443,4 +1504,3 @@ export default function Proyectos({
     </div>
   )
 }
-

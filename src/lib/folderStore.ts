@@ -569,7 +569,16 @@ export class FolderStore {
       carpeta: `${carpetaTipo}/${nombre}`,
     }
     await this.fs.mkdir(`${this.raiz}/${proyecto.carpeta}/imagenes`)
-    await this.escribirProyecto(proyecto)
+    try {
+      await this.escribirProyecto(proyecto)
+    } catch (error) {
+      try {
+        await this.fs.removeDir(`${this.raiz}/${proyecto.carpeta}`)
+      } catch (errorLimpieza) {
+        console.error('[LemWriter Local] No se pudo limpiar la carpeta de un proyecto incompleto:', errorLimpieza)
+      }
+      throw error
+    }
     return proyecto
   }
 
@@ -596,37 +605,33 @@ export class FolderStore {
     // proyecto por proyecto; con muchos proyectos el arranque se alargaba).
     const porTipo = await Promise.all(
       Object.values(TIPO_A_CARPETA).map(async (carpetaTipo) => {
-        let entradas: string[] = []
-        try {
-          entradas = await this.fs.readdir(`${this.raiz}/${carpetaTipo}`)
-        } catch {
-          return []
-        }
+        const entradas = await this.fs.readdir(`${this.raiz}/${carpetaTipo}`)
         const proyectos = await Promise.all(
-          entradas.map(async (nombre): Promise<FolderProyecto | null> => {
+          entradas.map(async (nombre): Promise<FolderProyecto> => {
+            const ruta = `${this.raiz}/${carpetaTipo}/${nombre}/proyecto.json`
+            const crudo = await this.fs.readFile(ruta)
+            let d: any
             try {
-              const crudo = await this.fs.readFile(`${this.raiz}/${carpetaTipo}/${nombre}/proyecto.json`)
-              const d = JSON.parse(crudo)
-              return {
-                id: String(d.id),
-                titulo: String(d.titulo ?? 'Sin título'),
-                tipo: String(d.tipo ?? ''),
-                estado: String(d.estado ?? 'en_progreso'),
-                ...(d.academia_id ? { academia_id: String(d.academia_id) } : {}),
-                ...(d.academia_autor ? { academia_autor: String(d.academia_autor) } : {}),
-                ...(d.academia_nivel ? { academia_nivel: String(d.academia_nivel) } : {}),
-                ...(typeof d.academia_nivel_orden === 'number' ? { academia_nivel_orden: d.academia_nivel_orden } : {}),
-                fecha_creacion: String(d.fecha_creacion ?? hoy()),
-                ultima_actualizacion: String(d.ultima_actualizacion ?? hoy()),
-                carpeta: `${carpetaTipo}/${nombre}`,
-              }
+              d = JSON.parse(crudo)
             } catch {
-              /* carpeta sin proyecto.json válido: se ignora */
-              return null
+              throw new Error(`Los metadatos del proyecto no son válidos: ${ruta}`)
+            }
+            return {
+              id: String(d.id),
+              titulo: String(d.titulo ?? 'Sin título'),
+              tipo: String(d.tipo ?? ''),
+              estado: String(d.estado ?? 'en_progreso'),
+              ...(d.academia_id ? { academia_id: String(d.academia_id) } : {}),
+              ...(d.academia_autor ? { academia_autor: String(d.academia_autor) } : {}),
+              ...(d.academia_nivel ? { academia_nivel: String(d.academia_nivel) } : {}),
+              ...(typeof d.academia_nivel_orden === 'number' ? { academia_nivel_orden: d.academia_nivel_orden } : {}),
+              fecha_creacion: String(d.fecha_creacion ?? hoy()),
+              ultima_actualizacion: String(d.ultima_actualizacion ?? hoy()),
+              carpeta: `${carpetaTipo}/${nombre}`,
             }
           })
         )
-        return proyectos.filter((p): p is FolderProyecto => p !== null)
+        return proyectos
       })
     )
     const proyectos = porTipo.flat()
@@ -715,12 +720,7 @@ export class FolderStore {
   // Reescribe `tipo:` y `titulo:` en la ficha (frontmatter) de cada .md del
   // proyecto, sin tocar el cuerpo.
   private async refrescarFichas(p: FolderProyecto): Promise<void> {
-    let nombres: string[] = []
-    try {
-      nombres = await this.fs.readdir(`${this.raiz}/${p.carpeta}`)
-    } catch {
-      return
-    }
+    const nombres = await this.fs.readdir(`${this.raiz}/${p.carpeta}`)
     for (const nombre of nombres) {
       if (!/^\d{2}-.+\.md$/.test(nombre)) continue
       const ruta = `${this.raiz}/${p.carpeta}/${nombre}`
@@ -745,12 +745,7 @@ export class FolderStore {
   async listarSecciones(proyectoId: string): Promise<FolderSeccion[]> {
     const p = await this.buscarProyecto(proyectoId)
     if (!p) return []
-    let nombres: string[] = []
-    try {
-      nombres = await this.fs.readdir(`${this.raiz}/${p.carpeta}`)
-    } catch {
-      return []
-    }
+    const nombres = await this.fs.readdir(`${this.raiz}/${p.carpeta}`)
     // Lecturas de .md en paralelo (antes una por una).
     const secciones = await Promise.all(
       nombres
