@@ -474,6 +474,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
   // Hook de reconocimiento de voz / dictado y grabación ministerial
   const {
     dictando,
+    reintentando,
     modoExtendido,
     transcribiendo,
     tiempoGrabacion,
@@ -502,6 +503,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
     undefined,
     proyecto.title + (seccionActiva ? ' - ' + seccionActiva.title : '')
   )
+  const dictadoEnCurso = dictando || reintentando
 
   useEffect(() => {
     cargarSecciones()
@@ -1212,8 +1214,13 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                     />
                     Transcribiendo con IA...
                   </span>
-                ) : dictando ? (
-                  modoExtendido ? (
+                ) : dictadoEnCurso ? (
+                  reintentando ? (
+                    <span style={{ color: '#9AAAB3', display: 'flex', alignItems: 'center', gap: '5px', fontWeight: 600 }}>
+                      <span className="anim-spin" style={{ width: '8px', height: '8px', border: '1.5px solid rgba(154,170,179,0.35)', borderTopColor: '#9AAAB3', borderRadius: '50%', display: 'inline-block' }} />
+                      Reiniciando reconocimiento ({formatearTiempo(tiempoGrabacion)})
+                    </span>
+                  ) : modoExtendido ? (
                     <span style={{ color: '#FF6B6B', display: 'flex', alignItems: 'center', gap: '5px', fontWeight: 600 }}>
                       <span className="anim-dot-pulse" style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#FF4444', display: 'inline-block' }} />
                       Sermón ({formatearTiempo(tiempoGrabacion)})
@@ -1848,18 +1855,20 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
               title={
                 transcribiendo
                   ? 'Transcribiendo audio...'
-                  : dictando
-                  ? `Detener grabador (${formatearTiempo(tiempoGrabacion)})`
-                  : 'Iniciar dictado de voz'
+                  : dictadoEnCurso
+                    ? reintentando
+                      ? `Reconocimiento reiniciando; pulsa para detener (${formatearTiempo(tiempoGrabacion)})`
+                      : `Detener grabador (${formatearTiempo(tiempoGrabacion)})`
+                    : 'Iniciar dictado de voz'
               }
               style={{
                 background: transcribiendo
                   ? '#173646'
-                  : dictando
+                  : dictadoEnCurso
                   ? '#E5484D'
                   : 'rgba(30, 61, 79, 0.85)',
-                border: '1px solid ' + (transcribiendo ? '#38BDF8' : dictando ? '#FF8588' : 'rgba(201, 162, 74, 0.4)'),
-                color: transcribiendo ? '#38BDF8' : dictando ? '#FFFFFF' : '#DFBE72',
+                border: '1px solid ' + (transcribiendo ? '#38BDF8' : dictadoEnCurso ? '#FF8588' : 'rgba(201, 162, 74, 0.4)'),
+                color: transcribiendo ? '#38BDF8' : dictadoEnCurso ? '#FFFFFF' : '#DFBE72',
                 padding: '3px 8px',
                 borderRadius: '6px',
                 cursor: transcribiendo ? 'wait' : 'pointer',
@@ -1869,13 +1878,13 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 alignItems: 'center',
                 gap: '4px',
                 height: '26px',
-                boxShadow: dictando ? '0 0 10px rgba(229, 72, 77, 0.5)' : 'none',
+                boxShadow: dictadoEnCurso ? '0 0 10px rgba(229, 72, 77, 0.5)' : 'none',
                 opacity: transcribiendo ? 0.8 : 1
               }}
             >
-              <span>{transcribiendo ? '⏳' : dictando ? '⏹' : '🎤'}</span>
+              <span>{transcribiendo ? '⏳' : dictadoEnCurso ? (reintentando ? '⟳' : '⏹') : '🎤'}</span>
               <span className="hidden sm:inline">
-                {transcribiendo ? 'Transcribiendo...' : dictando ? `Detener (${formatearTiempo(tiempoGrabacion)})` : 'Grabador'}
+                {transcribiendo ? 'Transcribiendo...' : reintentando ? 'Reiniciando...' : dictadoEnCurso ? `Detener (${formatearTiempo(tiempoGrabacion)})` : 'Grabador'}
               </span>
             </button>
 
@@ -3228,7 +3237,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
           zIndex: 20
         }}>
           {/* Indicador de estado en vivo cuando está grabando o transcribiendo */}
-          {(dictando || transcribiendo) && (
+          {(dictadoEnCurso || transcribiendo) && (
             <div style={{
               display: 'flex',
               alignItems: 'center',
@@ -3282,7 +3291,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                       }}
                     />
                     <span style={{ color: modoExtendido ? '#FF8588' : '#DFBE72' }}>
-                      {modoExtendido ? 'Grabación continua de sermón' : 'Dictado en vivo ministerial'}: {formatearTiempo(tiempoGrabacion)}
+                      {reintentando ? 'Reiniciando reconocimiento de voz; el micrófono no está escuchando' : modoExtendido ? 'Grabación continua de sermón' : 'Dictado en vivo ministerial'}: {formatearTiempo(tiempoGrabacion)}
                     </span>
                   </>
                 )}
@@ -3293,7 +3302,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }} title="Nivel de entrada de micrófono">
                   <span style={{ fontSize: '9px', color: '#8E9EA7', marginRight: '2px' }}>MIC</span>
                   {[0.2, 0.4, 0.6, 0.8, 1.0].map((threshold, idx) => {
-                    const active = (audioLevel / 100) >= threshold || (dictando && idx === 0)
+                    const active = (audioLevel / 100) >= threshold
                     return (
                       <span
                         key={idx}
@@ -3319,20 +3328,20 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
             <button
               onClick={toggleDictado}
               disabled={transcribiendo}
-              title={dictando && !modoExtendido ? "Detener dictado" : "Dictado directo al cursor"}
+              title={dictadoEnCurso && !modoExtendido ? (reintentando ? "Reiniciando reconocimiento; pulsa para detener" : "Detener dictado") : "Dictado directo al cursor"}
               aria-label="Dictado en vivo"
               style={{
                 flex: 1,
                 padding: '11px 8px',
                 borderRadius: '10px',
                 border: 'none',
-                background: dictando && !modoExtendido
+                background: dictadoEnCurso && !modoExtendido
                   ? '#E5484D'
                   : 'linear-gradient(135deg, #24495C 0%, #173646 100%)',
-                color: dictando && !modoExtendido ? '#FFFFFF' : '#DFBE72',
+                color: dictadoEnCurso && !modoExtendido ? '#FFFFFF' : '#DFBE72',
                 borderWidth: '1px',
                 borderStyle: 'solid',
-                borderColor: dictando && !modoExtendido ? '#FF8588' : 'rgba(201, 162, 74, 0.3)',
+                borderColor: dictadoEnCurso && !modoExtendido ? '#FF8588' : 'rgba(201, 162, 74, 0.3)',
                 fontFamily: "'Cinzel', serif",
                 fontWeight: 700,
                 fontSize: '11.5px',
@@ -3342,7 +3351,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '6px',
-                boxShadow: dictando && !modoExtendido
+                boxShadow: dictadoEnCurso && !modoExtendido
                   ? '0 0 14px rgba(229, 72, 77, 0.5)'
                   : '0 2px 6px rgba(0,0,0,0.2)',
                 transition: 'all 0.2s ease',
@@ -3350,10 +3359,10 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 opacity: transcribiendo ? 0.6 : 1
               }}
             >
-              {dictando && !modoExtendido ? (
+              {dictadoEnCurso && !modoExtendido ? (
                 <>
-                  <span className="anim-dot-pulse" style={{ fontSize: '14px' }}>⏹</span>
-                  <span>Detener ({formatearTiempo(tiempoGrabacion)})</span>
+                  <span className={reintentando ? 'anim-spin' : 'anim-dot-pulse'} style={{ fontSize: '14px' }}>{reintentando ? '⟳' : '⏹'}</span>
+                  <span>{reintentando ? `Reintentando · ${formatearTiempo(tiempoGrabacion)}` : `Detener (${formatearTiempo(tiempoGrabacion)})`}</span>
                 </>
               ) : (
                 <>

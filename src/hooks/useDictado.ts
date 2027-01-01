@@ -8,6 +8,7 @@ export function useDictado(
   promptHint?: string
 ) {
   const [dictando, setDictando] = useState(false);
+  const [reintentando, setReintentando] = useState(false);
   const [modoExtendido, setModoExtendido] = useState(false);
   const [transcribiendo, setTranscribiendo] = useState(false);
   const [tiempoGrabacion, setTiempoGrabacion] = useState(0);
@@ -23,6 +24,13 @@ export function useDictado(
   const speechRecognitionRef = useRef<any>(null);
   const modoActualRef = useRef<'dictado' | 'extendido'>('dictado');
   const activeNativeRef = useRef<boolean>(false);
+  const nativeListenMonitorRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const nativeRestartTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const nativeStartInFlightRef = useRef(false);
+  const nativeRestartPendingRef = useRef(false);
+  const nativeRestartFailuresRef = useRef(0);
+  const nativeListeningRef = useRef(false);
+  const nativeListeningCheckRef = useRef(false);
   const dictandoActivoRef = useRef<boolean>(false);
   const interimTranscriptRef = useRef<string>('');
 
@@ -73,6 +81,23 @@ export function useDictado(
       clearInterval(timerIntervalRef.current);
       timerIntervalRef.current = null;
     }
+
+    if (nativeListenMonitorRef.current) {
+      clearInterval(nativeListenMonitorRef.current);
+      nativeListenMonitorRef.current = null;
+    }
+
+    if (nativeRestartTimeoutRef.current) {
+      clearTimeout(nativeRestartTimeoutRef.current);
+      nativeRestartTimeoutRef.current = null;
+    }
+
+    nativeStartInFlightRef.current = false;
+    nativeRestartPendingRef.current = false;
+    nativeRestartFailuresRef.current = 0;
+    nativeListeningRef.current = false;
+    nativeListeningCheckRef.current = false;
+    setReintentando(false);
 
     if (animFrameRef.current) {
       cancelAnimationFrame(animFrameRef.current);
@@ -421,6 +446,221 @@ export function useDictado(
     }
   };
 
+  const iniciarDictadoNativo = async (SpeechRecognition: any) => {
+    const RESTART_DELAY_MS = 350;
+    const LISTENING_POLL_MS = 250;
+    const MAX_FAILED_RESTARTS = 3;
+    // El plugin 9.0.0 no entrega a JS los errores posteriores a start().
+    // Una sesión que muere enseguida y sin voz se cuenta como fallo.
+    const MIN_HEALTHY_SESSION_MS = 2000;
+    let sessionStartedAt = 0;
+    let sessionHeard = false;
+    let sessionIsRestart = false;
+    const serviceUnavailableMessage = 'El servicio de reconocimiento de voz no está disponible en este dispositivo. Activa o instala un servicio de reconocimiento de voz en Android.';
+    const permissionDeniedMessage = 'Permiso de micrófono denegado. Activa el permiso para LemWriter Local en los ajustes de Android.';
+
+    const describeStartError = (error: any) => {
+      const message = String(error?.message || error || '').toLowerCase();
+      if (/permission|permiso|insufficient/.test(message)) return permissionDeniedMessage;
+      if (/unavailable|not available|recognition service|no recognizer/.test(message)) return serviceUnavailableMessage;
+      return 'No se pudo iniciar el dictado. Comprueba el permiso del micrófono y el servicio de reconocimiento de voz de Android.';
+    };
+
+    const detenerPorError = (message: string) => {
+      liberarRecursos();
+      setDictando(false);
+      setReintentando(false);
+      setModoExtendido(false);
+      toast.error(message);
+    };
+
+    try {
+      const availability = await SpeechRecognition.available();
+      if (!availability.available) {
+        toast.error(serviceUnavailableMessage);
+        return;
+      }
+
+      const permission = await SpeechRecognition.requestPermissions();
+      if (permission.speechRecognition !== 'granted') {
+        toast.error(permissionDeniedMessage);
+        setDictando(false);
+        setReintentando(false);
+        setModoExtendido(false);
+        return;
+      }
+
+      await SpeechRecognition.removeAllListeners();
+      activeNativeRef.current = true;
+      dictandoActivoRef.current = true;
+      nativeRestartFailuresRef.current = 0;
+      setDictando(false);
+      setReintentando(false);
+      setModoExtendido(false);
+      setAudioLevel(0);
+      setTiempoGrabacion(0);
+
+      let previousMatch = '';
+      let startNativeSession: (isRestart: boolean) => Promise<boolean>;
+
+      const scheduleRestart = () => {
+        if (!activeNativeRef.current || nativeRestartPendingRef.current) return;
+
+        nativeRestartPendingRef.current = true;
+        nativeListeningRef.current = false;
+        setDictando(false);
+        setAudioLevel(0);
+        setReintentando(true);
+
+        nativeRestartTimeoutRef.current = setTimeout(() => {
+          nativeRestartTimeoutRef.current = null;
+          nativeRestartPendingRef.current = false;
+          if (nativeStartInFlightRef.current) {
+            scheduleRestart();
+            return;
+          }
+          void startNativeSession(true);
+        }, RESTART_DELAY_MS);
+      };
+
+      const handleSessionEnd = () => {
+        if (!activeNativeRef.current || nativeRestartPendingRef.current) return;
+
+        const healthy = sessionHeard || Date.now() - sessionStartedAt >= MIN_HEALTHY_SESSION_MS;
+        if (healthy) nativeRestartFailuresRef.current = 0;
+        else if (sessionIsRestart) nativeRestartFailuresRef.current += 1;
+
+        if (nativeRestartFailuresRef.current >= MAX_FAILED_RESTARTS) {
+          detenerPorError('El dictado se detuvo porque el reconocimiento de voz falla al arrancar. Revisa tu conexión y el servicio de voz de Android.');
+          return;
+        }
+        scheduleRestart();
+      };
+
+      const handleRestartFailure = (error: any) => {
+        nativeRestartFailuresRef.current += 1;
+        console.warn(`Falló el reinicio ${nativeRestartFailuresRef.current}/${MAX_FAILED_RESTARTS} del dictado nativo:`, error);
+
+        if (nativeRestartFailuresRef.current >= MAX_FAILED_RESTARTS) {
+          detenerPorError(`El dictado se detuvo tras ${MAX_FAILED_RESTARTS} reinicios fallidos. ${describeStartError(error)}`);
+          return;
+        }
+
+        scheduleRestart();
+      };
+
+      startNativeSession = async (isRestart: boolean) => {
+        if (!activeNativeRef.current || nativeStartInFlightRef.current) return false;
+
+        nativeStartInFlightRef.current = true;
+        nativeRestartPendingRef.current = false;
+        previousMatch = '';
+        sessionHeard = false;
+        sessionIsRestart = isRestart;
+        sessionStartedAt = Date.now();
+        try {
+          await SpeechRecognition.start({ language: 'es-MX', partialResults: true, popup: false });
+          if (!activeNativeRef.current) return false;
+
+          const status = await SpeechRecognition.isListening();
+          if (!status.listening) throw new Error('El servicio no confirmó que el micrófono esté escuchando.');
+          if (!activeNativeRef.current) return false;
+
+          nativeListeningRef.current = true;
+          setDictando(true);
+          setReintentando(false);
+          setAudioLevel(0);
+          return true;
+        } catch (error) {
+          if (!activeNativeRef.current) return false;
+          nativeListeningRef.current = false;
+          setDictando(false);
+          setAudioLevel(0);
+
+          if (isRestart) {
+            handleRestartFailure(error);
+          } else {
+            detenerPorError(describeStartError(error));
+          }
+          return false;
+        } finally {
+          nativeStartInFlightRef.current = false;
+        }
+      };
+
+      await SpeechRecognition.addListener('partialResults', (data: { matches: string[] }) => {
+        if (!activeNativeRef.current) return;
+        const currentMatch = data.matches?.[0] ?? '';
+        if (currentMatch) sessionHeard = true;
+        if (currentMatch && currentMatch !== previousMatch) {
+          const delta = currentMatch.startsWith(previousMatch)
+            ? currentMatch.slice(previousMatch.length).trim()
+            : currentMatch.trim();
+          if (delta) onResultRef.current?.(delta);
+          previousMatch = currentMatch;
+        }
+      });
+
+      await SpeechRecognition.addListener('listeningState', (data: { status: string }) => {
+        if (!activeNativeRef.current) return;
+        if (data.status === 'started') {
+          sessionHeard = true;
+          nativeListeningRef.current = true;
+          setDictando(true);
+          setReintentando(false);
+          return;
+        }
+
+        if (data.status === 'stopped') {
+          // previousMatch se conserva: el resultado final llega después.
+          nativeListeningRef.current = false;
+          setDictando(false);
+          setAudioLevel(0);
+          handleSessionEnd();
+        }
+      });
+
+      const started = await startNativeSession(false);
+      if (!started || !activeNativeRef.current) return;
+
+      if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = setInterval(() => {
+        setTiempoGrabacion((previous) => previous + 1);
+      }, 1000);
+
+      nativeListenMonitorRef.current = setInterval(async () => {
+        if (!activeNativeRef.current || nativeStartInFlightRef.current || nativeRestartPendingRef.current || nativeListeningCheckRef.current) return;
+
+        nativeListeningCheckRef.current = true;
+        try {
+          const status = await SpeechRecognition.isListening();
+          if (status.listening) {
+            if (!nativeListeningRef.current) {
+              nativeListeningRef.current = true;
+              setDictando(true);
+              setReintentando(false);
+            }
+          } else {
+            handleSessionEnd();
+          }
+        } catch (error) {
+          console.warn('No se pudo comprobar el estado del reconocimiento de voz:', error);
+          handleSessionEnd();
+        } finally {
+          nativeListeningCheckRef.current = false;
+        }
+      }, LISTENING_POLL_MS);
+
+      toast('🎙️ Dictado en vivo iniciado. Habla cerca del micrófono.', {
+        icon: '🎤',
+        duration: 3000
+      });
+    } catch (error) {
+      console.error('Error al preparar el dictado nativo:', error);
+      detenerPorError(describeStartError(error));
+    }
+  };
+
   // Iniciar grabación general
   const iniciarGrabacion = async (esExtendido: boolean) => {
     console.log('[LemWriter] isNativePlatform:', Capacitor.isNativePlatform());
@@ -431,6 +671,11 @@ export function useDictado(
     if (Capacitor.isNativePlatform()) {
       try {
         const { SpeechRecognition } = await import('@capacitor-community/speech-recognition');
+        if (!esExtendido) {
+          await iniciarDictadoNativo(SpeechRecognition);
+          return;
+        }
+
         const perm = await SpeechRecognition.requestPermissions();
         if (perm.speechRecognition !== 'granted') {
           toast.error('Permiso de micrófono denegado en LemWriter');
@@ -448,7 +693,6 @@ export function useDictado(
         if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
         timerIntervalRef.current = setInterval(() => {
           setTiempoGrabacion((prev) => prev + 1);
-          setAudioLevel(Math.floor(40 + Math.random() * 50));
         }, 1000);
 
         toast(
@@ -461,6 +705,7 @@ export function useDictado(
         let previousMatch = '';
         const runNativeSession = async () => {
           if (!activeNativeRef.current) return;
+          previousMatch = '';
           try {
             await SpeechRecognition.start({ language: 'es-MX', partialResults: true, popup: false });
           } catch (err) {
@@ -488,7 +733,6 @@ export function useDictado(
         SpeechRecognition.addListener('listeningState', async (data: { status: string }) => {
           if (data.status === 'stopped') {
             if (modoActualRef.current === 'extendido' && activeNativeRef.current) {
-              previousMatch = '';
               await new Promise((r) => setTimeout(r, 300));
               if (activeNativeRef.current) {
                 runNativeSession();
@@ -530,12 +774,9 @@ export function useDictado(
     // En Capacitor Android
     if (Capacitor.isNativePlatform()) {
       activeNativeRef.current = false;
-      import('@capacitor-community/speech-recognition').then(({ SpeechRecognition }) => {
-        SpeechRecognition.stop().catch(() => {});
-        SpeechRecognition.removeAllListeners().catch(() => {});
-      }).catch(() => {});
       liberarRecursos();
       setDictando(false);
+      setReintentando(false);
       setModoExtendido(false);
       onStopRef.current?.();
       toast.success('Dictado completado');
@@ -575,7 +816,7 @@ export function useDictado(
   };
 
   const toggleDictado = () => {
-    if (dictando) {
+    if (dictando || (activeNativeRef.current && modoActualRef.current === 'dictado')) {
       detenerGrabacion();
       return;
     }
@@ -583,7 +824,7 @@ export function useDictado(
   };
 
   const toggleExtendido = () => {
-    if (dictando) {
+    if (dictando || (activeNativeRef.current && modoActualRef.current === 'dictado')) {
       detenerGrabacion();
       return;
     }
@@ -592,6 +833,7 @@ export function useDictado(
 
   return {
     dictando,
+    reintentando,
     modoExtendido,
     transcribiendo,
     tiempoGrabacion,
