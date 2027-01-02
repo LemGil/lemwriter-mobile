@@ -27,6 +27,28 @@ conservan sus licencias originales.
 - **Alineación palabra → Strong** (`rvg-palabras.json`): generada del USFM
   de la RVG (eBible `sparvg`) con el script `construir-strong.py`.
 
+## Reconocimiento de voz (TinyASR)
+
+El modo Extendido transcribe en el propio teléfono con TinyASR. El motor
+(WebAssembly) y el modelo se descargan bajo demanda la primera vez que se
+usa y quedan guardados en el teléfono; no viajan dentro de la APK.
+
+- **TinyASR** (código y build WebAssembly `tinyasr.wasm` /
+  `tinyasr-relaxed.wasm`, fijado al commit
+  `82df8aaa266baacd80f54f80459028dd24e55b31` de
+  <https://github.com/dkaraush/tinyasr>) y **modelo `en-es-it-pt`**
+  (español/italiano/portugués, versión 10, desde
+  <https://huggingface.co/TelegramMessenger/TinyASR>): **Apache License
+  2.0**. Copia completa de la licencia en `docs/licencias/apache-2.0.txt`.
+- **tinypar** (división en párrafos, opcional): parte de TinyASR,
+  **Apache License 2.0**.
+- **Silero VAD** (`silero_vad.onnx`, detección de voz): **MIT**, © Silero
+  Team. Se conserva su aviso de copyright y licencia.
+- **Datos de entrenamiento:** los modelos de TinyASR se entrenaron
+  principalmente con **YODAS v3** (ESPnet, **CC BY 3.0**), un corpus de
+  audio de YouTube con licencias Creative Commons; atribución según la
+  tarjeta del conjunto de datos.
+
 ## Dependencias de software
 
 Las dependencias se listan en `package.json` y se instalan desde npm;

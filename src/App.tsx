@@ -7,6 +7,7 @@ import { OfflineIndicator } from './components/OfflineIndicator'
 import { PWAInstallButton } from './components/PWAInstallButton'
 import { RespaldoTotalModal } from './components/RespaldoTotalModal'
 import { BibliaVista } from './components/BibliaVista'
+import PruebaTinyAsr from './components/PruebaTinyAsr'
 import { isOfflineGuestSession, setOfflineGuestSession, initDataStore } from './lib/dataStore'
 import { ES_LOCAL } from './lib/flavor'
 import type { Proyecto } from './types'
@@ -21,6 +22,8 @@ export default function App() {
   const [tiposDisponibles, setTiposDisponibles] = useState<string[]>([])
   const [modalRespaldoAbierto, setModalRespaldoAbierto] = useState(false)
   const [vista, setVista] = useState<'proyectos' | 'biblia'>('proyectos')
+  // Etapa 2 (fase previa): pantalla de prueba de TinyASR, marcada como tal.
+  const [pruebaTinyAsr, setPruebaTinyAsr] = useState(() => window.location.hash === '#prueba-tinyasr')
 
   useEffect(() => {
     let subscription: { unsubscribe: () => void } | undefined
@@ -80,6 +83,10 @@ export default function App() {
       window.removeEventListener('lw:abrir-biblia', handleAbrirBiblia)
     }
   }, [])
+
+  if (pruebaTinyAsr) {
+    return <PruebaTinyAsr alSalir={() => { window.location.hash = ''; setPruebaTinyAsr(false) }} />
+  }
 
   if (loading) {
     return (

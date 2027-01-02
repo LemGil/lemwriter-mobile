@@ -480,7 +480,20 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
     tiempoGrabacion,
     audioLevel,
     toggleDictado,
-    toggleExtendido
+    toggleExtendido,
+    extendidoEstado,
+    progresoTranscripcion,
+    detalleExtendido,
+    grabaciones,
+    pausarExtendido,
+    reanudarExtendido,
+    detenerExtendido,
+    cancelarTranscripcion,
+    reintentarGrabacion,
+    volverATranscribirGrabacion,
+    subirAudioYTranscribir,
+    insertarTextoGrabacion,
+    borrarGrabacion
   } = useDictado(
     (palabras) => {
       if (editor) {
@@ -504,6 +517,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
     proyecto.title + (seccionActiva ? ' - ' + seccionActiva.title : '')
   )
   const dictadoEnCurso = dictando || reintentando
+  const inputAudioSubidoRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     cargarSecciones()
@@ -3237,7 +3251,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
           zIndex: 20
         }}>
           {/* Indicador de estado en vivo cuando está grabando o transcribiendo */}
-          {(dictadoEnCurso || transcribiendo) && (
+          {(dictadoEnCurso || transcribiendo || extendidoEstado !== 'inactivo' || grabaciones.some(g => g.estado === 'pendiente' || g.estado === 'error' || (g.estado === 'transcrita' && !g.insertada))) && (
             <div style={{
               display: 'flex',
               alignItems: 'center',
@@ -3275,7 +3289,8 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                       }}
                     />
                     <span style={{ color: '#38BDF8' }}>
-                      Transcribiendo sermón con IA Gemini...
+                      {detalleExtendido || 'Transcribiendo…'}
+                      {progresoTranscripcion !== null ? ` ${Math.round(progresoTranscripcion * 100)}%` : ''}
                     </span>
                   </>
                 ) : (
@@ -3291,7 +3306,17 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                       }}
                     />
                     <span style={{ color: modoExtendido ? '#FF8588' : '#DFBE72' }}>
-                      {reintentando ? 'Reiniciando reconocimiento de voz; el micrófono no está escuchando' : modoExtendido ? 'Grabación continua de sermón' : 'Dictado en vivo ministerial'}: {formatearTiempo(tiempoGrabacion)}
+                      {reintentando
+                        ? 'Reiniciando reconocimiento de voz; el micrófono no está escuchando'
+                        : extendidoEstado === 'grabando'
+                        ? `Grabando sermón y guardando el audio: ${formatearTiempo(tiempoGrabacion)}`
+                        : extendidoEstado === 'pausado'
+                        ? `Grabación en pausa (no está grabando): ${formatearTiempo(tiempoGrabacion)}`
+                        : extendidoEstado === 'error'
+                        ? (detalleExtendido || 'La transcripción falló; el audio quedó guardado.')
+                        : modoExtendido
+                        ? `Grabación continua de sermón: ${formatearTiempo(tiempoGrabacion)}`
+                        : `Dictado en vivo ministerial: ${formatearTiempo(tiempoGrabacion)}`}
                     </span>
                   </>
                 )}
@@ -3321,6 +3346,75 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 </div>
               )}
             </div>
+          )}
+
+          {(extendidoEstado === 'grabando' || extendidoEstado === 'pausado' || extendidoEstado === 'transcribiendo') && (
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              {extendidoEstado === 'grabando' && (
+                <button onClick={pausarExtendido} style={{ flex: 1, padding: '9px 8px', borderRadius: '10px', border: '1px solid rgba(201,162,74,0.5)', background: '#173646', color: '#DFBE72', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}>
+                  ⏸ Pausar
+                </button>
+              )}
+              {extendidoEstado === 'pausado' && (
+                <button onClick={reanudarExtendido} style={{ flex: 1, padding: '9px 8px', borderRadius: '10px', border: '1px solid rgba(201,162,74,0.5)', background: '#173646', color: '#DFBE72', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}>
+                  ▶ Reanudar
+                </button>
+              )}
+              {(extendidoEstado === 'grabando' || extendidoEstado === 'pausado') && (
+                <button onClick={detenerExtendido} style={{ flex: 1, padding: '9px 8px', borderRadius: '10px', border: '1px solid #FF8588', background: '#E5484D', color: '#FFFFFF', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}>
+                  ⏹ Detener y transcribir
+                </button>
+              )}
+              {extendidoEstado === 'transcribiendo' && (
+                <>
+                  <progress value={progresoTranscripcion ?? undefined} max={1} style={{ flex: 2 }} aria-label="Progreso de transcripción" />
+                  <button onClick={cancelarTranscripcion} style={{ flex: 1, padding: '9px 8px', borderRadius: '10px', border: '1px solid #FF8588', background: '#3A1E24', color: '#FFB3B5', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}>
+                    Cancelar transcripción
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {grabaciones.length > 0 && extendidoEstado !== 'grabando' && extendidoEstado !== 'pausado' && (
+            <details style={{ fontSize: '12px', color: '#B9C6CC' }}>
+              <summary style={{ cursor: 'pointer', color: '#DFBE72', fontWeight: 600 }}>
+                Grabaciones guardadas ({grabaciones.length})
+              </summary>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px', maxHeight: '180px', overflowY: 'auto' }}>
+                {grabaciones.map((g) => (
+                  <div key={g.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', background: 'rgba(23,54,70,0.7)', borderRadius: '8px', padding: '7px 9px' }}>
+                    <span style={{ flex: 2, minWidth: '150px' }}>
+                      {g.nombreOriginal ? `«${g.nombreOriginal}» · ` : ''}{new Date(g.creadaEn).toLocaleString('es')} · {formatearTiempo(Math.round(g.duracionSeg))} ·{' '}
+                      {g.estado === 'pendiente' ? 'pendiente de transcribir' : g.estado === 'error' ? 'error al transcribir' : g.estado === 'transcribiendo' ? 'transcribiendo…' : g.estado === 'transcrita' ? (g.insertada ? 'transcrita e insertada' : 'transcrita, sin insertar') : g.estado}
+                      {g.contexto ? ` · ${g.contexto}` : ''}
+                    </span>
+                    {(g.estado === 'pendiente' || g.estado === 'error') && extendidoEstado !== 'transcribiendo' && (
+                      <button onClick={() => reintentarGrabacion(g.id)} style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(201,162,74,0.5)', background: '#1E3D4F', color: '#DFBE72', fontWeight: 700, cursor: 'pointer' }}>
+                        Transcribir
+                      </button>
+                    )}
+                    {g.estado === 'transcrita' && extendidoEstado !== 'transcribiendo' && (
+                      <button onClick={() => volverATranscribirGrabacion(g.id)} style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(201,162,74,0.5)', background: '#1E3D4F', color: '#DFBE72', fontWeight: 700, cursor: 'pointer' }}>
+                        Volver a transcribir
+                      </button>
+                    )}
+                    {g.estado === 'transcrita' && !g.insertada && g.texto && extendidoEstado !== 'transcribiendo' && (
+                      <button onClick={() => insertarTextoGrabacion(g.id)} style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(201,162,74,0.5)', background: '#1E3D4F', color: '#DFBE72', fontWeight: 700, cursor: 'pointer' }}>
+                        Insertar texto
+                      </button>
+                    )}
+                    <button
+                      disabled={extendidoEstado === 'transcribiendo'}
+                      onClick={() => { if (window.confirm('¿Borrar esta grabación y su audio del teléfono? No se puede deshacer.')) borrarGrabacion(g.id) }}
+                      style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(255,133,136,0.5)', background: 'transparent', color: '#FFB3B5', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Borrar
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </details>
           )}
 
           <div style={{ display: 'flex', gap: '8px' }}>
@@ -3376,7 +3470,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
             <button
               onClick={toggleExtendido}
               disabled={transcribiendo}
-              title={dictando && modoExtendido ? "Detener sermón continuo" : "Dictado continuo de sermón"}
+              title={extendidoEstado === 'grabando' || extendidoEstado === 'pausado' ? "Detener y transcribir el sermón" : "Grabar sermón guardando el audio y transcribir al detener"}
               aria-label="Dictado extendido"
               style={{
                 flex: 1,
@@ -3406,10 +3500,10 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 opacity: transcribiendo ? 0.6 : 1
               }}
             >
-              {dictando && modoExtendido ? (
+              {extendidoEstado === 'grabando' || extendidoEstado === 'pausado' ? (
                 <>
-                  <span className="anim-dot-pulse" style={{ fontSize: '14px' }}>⏹</span>
-                  <span>Detener Sermón ({formatearTiempo(tiempoGrabacion)})</span>
+                  <span className={extendidoEstado === 'grabando' ? 'anim-dot-pulse' : ''} style={{ fontSize: '14px' }}>{extendidoEstado === 'grabando' ? '⏹' : '⏸'}</span>
+                  <span>{extendidoEstado === 'grabando' ? `Grabando (${formatearTiempo(tiempoGrabacion)})` : `En pausa (${formatearTiempo(tiempoGrabacion)})`}</span>
                 </>
               ) : (
                 <>
@@ -3419,6 +3513,42 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
               )}
             </button>
           </div>
+
+          {/* Subir un audio grabado previamente y transcribirlo (sin tocar el original) */}
+          <input
+            ref={inputAudioSubidoRef}
+            type="file"
+            accept="audio/*,.mp3,.m4a,.wav,.ogg"
+            style={{ display: 'none' }}
+            aria-label="Subir audio y transcribir"
+            onChange={(e) => {
+              const archivo = e.target.files?.[0]
+              e.target.value = ''
+              if (archivo) void subirAudioYTranscribir(archivo)
+            }}
+          />
+          <button
+            onClick={() => inputAudioSubidoRef.current?.click()}
+            disabled={transcribiendo || extendidoEstado === 'grabando' || extendidoEstado === 'pausado'}
+            title="Subir un audio MP3, M4A, WAV u OGG grabado previamente y transcribirlo en el teléfono, sin modificar el original"
+            aria-label="Subir audio y transcribir"
+            style={{
+              width: '100%',
+              padding: '10px 8px',
+              borderRadius: '10px',
+              border: '1px dashed rgba(201, 162, 74, 0.45)',
+              background: 'rgba(23, 54, 70, 0.55)',
+              color: '#DFBE72',
+              fontFamily: "'Cinzel', serif",
+              fontWeight: 700,
+              fontSize: '11.5px',
+              letterSpacing: '0.3px',
+              cursor: transcribiendo ? 'not-allowed' : 'pointer',
+              opacity: transcribiendo ? 0.6 : 1
+            }}
+          >
+            ⬆ Subir audio y transcribir (MP3, M4A, WAV, OGG)
+          </button>
         </div>
       )}
 
