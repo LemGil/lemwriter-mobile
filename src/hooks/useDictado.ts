@@ -1,6 +1,28 @@
 import { useRef, useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { Capacitor } from '@capacitor/core';
+import {
+  asegurarCarpetaGrabaciones,
+  borrarGrabacion as borrarGrabacionFs,
+  cambiarEstado,
+  crearGrabacion,
+  guardarMetadatos,
+  leerAudioGrabacion,
+  listarGrabaciones,
+  nuevoIdGrabacion,
+  puedeTranscribir,
+  reconciliarAlAbrir,
+  textoPendienteDeInsertar,
+  uriAbsolutaGrabacion,
+  type Grabacion,
+} from '../lib/grabaciones';
+import {
+  TranscripcionCancelada,
+  decodificarAMono16k,
+  transcribirConTinyAsr,
+} from '../lib/tinyasrCliente';
+
+export type EstadoExtendido = 'inactivo' | 'grabando' | 'pausado' | 'transcribiendo' | 'error';
 
 export function useDictado(
   onResult: (text: string) => void,
@@ -13,6 +35,22 @@ export function useDictado(
   const [transcribiendo, setTranscribiendo] = useState(false);
   const [tiempoGrabacion, setTiempoGrabacion] = useState(0);
   const [audioLevel, setAudioLevel] = useState(0);
+  // Extendido (etapa 2): grabación nativa guardada + TinyASR al detener.
+  const [extendidoEstado, setExtendidoEstado] = useState<EstadoExtendido>('inactivo');
+  const [progresoTranscripcion, setProgresoTranscripcion] = useState<number | null>(null);
+  const [detalleExtendido, setDetalleExtendido] = useState('');
+  const [grabaciones, setGrabaciones] = useState<Grabacion[]>([]);
+  const extendidoEstadoRef = useRef<EstadoExtendido>('inactivo');
+  const grabacionActualRef = useRef<Grabacion | null>(null);
+  const abortTranscripcionRef = useRef<AbortController | null>(null);
+  const finalizandoRef = useRef<string | null>(null);
+  const transcribiendoIdRef = useRef<string | null>(null);
+  const extendidoTimerRef = useRef<any>(null);
+
+  const fijarExtendidoEstado = (estado: EstadoExtendido) => {
+    extendidoEstadoRef.current = estado;
+    setExtendidoEstado(estado);
+  };
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioStreamRef = useRef<MediaStream | null>(null);
@@ -62,6 +100,40 @@ export function useDictado(
       reader.onerror = reject;
       reader.readAsDataURL(blob);
     });
+  };
+
+  const actualizarGrabacionEnLista = (g: Grabacion) => {
+    setGrabaciones((prev) => {
+      const resto = prev.filter((x) => x.id !== g.id);
+      return [g, ...resto].sort((a, b) => b.creadaEn.localeCompare(a.creadaEn));
+    });
+    if (grabacionActualRef.current?.id === g.id) grabacionActualRef.current = g;
+  };
+
+  const persistirGrabacion = async (g: Grabacion) => {
+    actualizarGrabacionEnLista(g);
+    try {
+      await guardarMetadatos(g);
+    } catch (e) {
+      console.warn('No se pudieron guardar los metadatos de la grabación:', e);
+    }
+    return g;
+  };
+
+  const iniciarTimerExtendido = () => {
+    if (extendidoTimerRef.current) return;
+    extendidoTimerRef.current = setInterval(() => {
+      if (extendidoEstadoRef.current === 'grabando') {
+        setTiempoGrabacion((prev) => prev + 1);
+      }
+    }, 1000);
+  };
+
+  const detenerTimerExtendido = () => {
+    if (extendidoTimerRef.current) {
+      clearInterval(extendidoTimerRef.current);
+      extendidoTimerRef.current = null;
+    }
   };
 
   // Detener todos los recursos de audio y animación
@@ -369,6 +441,7 @@ export function useDictado(
 
       // Enviar a la API de transcripción con Gemini
       setTranscribiendo(true);
+      if (modo === 'extendido') fijarExtendidoEstado('transcribiendo');
       const loadingToast = toast.loading(
         modo === 'extendido' ? 'Transcribiendo sermón con IA...' : 'Transcribiendo audio con IA...'
       );
@@ -414,6 +487,7 @@ export function useDictado(
         setTranscribiendo(false);
         setDictando(false);
         setModoExtendido(false);
+        fijarExtendidoEstado('inactivo');
         onStopRef.current?.();
       }
     };
@@ -424,6 +498,10 @@ export function useDictado(
       dictandoActivoRef.current = true;
       setDictando(true);
       setModoExtendido(esExtendido);
+      if (esExtendido) {
+        fijarExtendidoEstado('grabando');
+        setDetalleExtendido('Grabando en el navegador (en la app Android el audio se guarda en el teléfono).');
+      }
       setTiempoGrabacion(0);
 
       // Iniciar temporizador
@@ -661,6 +739,288 @@ export function useDictado(
     }
   };
 
+  // ── Extendido nativo (etapa 2): grabar guardando + TinyASR al detener ─────
+
+  const transcribirGrabacion = async (grabacion: Grabacion) => {
+    if (transcribiendoIdRef.current) return;
+    if (!puedeTranscribir(grabacion) && grabacion.estado !== 'transcribiendo') return;
+    transcribiendoIdRef.current = grabacion.id;
+    const abort = new AbortController();
+    abortTranscripcionRef.current = abort;
+    modoActualRef.current = 'extendido';
+    setModoExtendido(true);
+    setDictando(false);
+    setTranscribiendo(true);
+    fijarExtendidoEstado('transcribiendo');
+    setProgresoTranscripcion(null);
+    setDetalleExtendido('Preparando la transcripción en el teléfono…');
+    let g = await persistirGrabacion(
+      cambiarEstado({ ...grabacion, estado: 'pendiente' }, 'transcribiendo', { error: undefined }),
+    );
+    try {
+      const audio = await leerAudioGrabacion(g);
+      if (abort.signal.aborted) throw new TranscripcionCancelada();
+      setDetalleExtendido('Decodificando el audio guardado…');
+      const pcm = await decodificarAMono16k(audio);
+      const resultado = await transcribirConTinyAsr(pcm, {
+        senal: abort.signal,
+        alProgreso: (p) => {
+          setDetalleExtendido(p.detalle);
+          setProgresoTranscripcion(p.fraccion);
+        },
+      });
+      g = cambiarEstado(g, 'transcrita', { texto: resultado.texto, error: undefined });
+      const texto = textoPendienteDeInsertar(g);
+      if (texto) {
+        onResultRef.current?.(texto);
+        g = { ...g, insertada: true };
+        toast.success('¡Sermón transcrito e insertado! El audio sigue guardado.');
+      } else {
+        toast('No se detectaron palabras en la grabación. El audio sigue guardado.', { icon: 'ℹ️' });
+      }
+      await persistirGrabacion(g);
+      fijarExtendidoEstado('inactivo');
+      setModoExtendido(false);
+      setDetalleExtendido('');
+      onStopRef.current?.();
+    } catch (err: any) {
+      if (err instanceof TranscripcionCancelada || abort.signal.aborted) {
+        await persistirGrabacion(cambiarEstado(g, 'pendiente', { error: undefined }));
+        fijarExtendidoEstado('inactivo');
+        setModoExtendido(false);
+        setDetalleExtendido('Transcripción cancelada. El audio quedó guardado para reintentar.');
+        toast('Transcripción cancelada. El audio quedó guardado.', { icon: 'ℹ️' });
+      } else {
+        const mensaje = err?.message || 'Error al transcribir la grabación.';
+        await persistirGrabacion(cambiarEstado(g, 'error', { error: mensaje }));
+        fijarExtendidoEstado('error');
+        setDetalleExtendido(`La transcripción falló: ${mensaje} El audio quedó guardado; puedes reintentar.`);
+        toast.error('La transcripción falló. El audio quedó guardado para reintentar.');
+      }
+    } finally {
+      transcribiendoIdRef.current = null;
+      abortTranscripcionRef.current = null;
+      setTranscribiendo(false);
+      setProgresoTranscripcion(null);
+      if (finalizandoRef.current === grabacion.id) finalizandoRef.current = null;
+    }
+  };
+
+  const finalizarGrabacionYTranscribir = async (duracionSeg?: number, bytes?: number) => {
+    const actual = grabacionActualRef.current;
+    if (!actual || finalizandoRef.current === actual.id) return;
+    finalizandoRef.current = actual.id;
+    detenerTimerExtendido();
+    setDictando(false);
+    const pendiente = cambiarEstado(
+      { ...actual, estado: actual.estado === 'pausada' ? 'pausada' : 'grabando' },
+      'pendiente',
+      {
+        duracionSeg: duracionSeg ?? actual.duracionSeg,
+        bytes: bytes ?? actual.bytes,
+        error: undefined,
+      },
+    );
+    grabacionActualRef.current = pendiente;
+    await persistirGrabacion(pendiente);
+    await transcribirGrabacion(pendiente);
+  };
+
+  const iniciarExtendidoNativo = async () => {
+    try {
+      const { GrabadorExtendido } = await import('../lib/grabadorNativo');
+      const permisos = await GrabadorExtendido.solicitarPermisos();
+      if (permisos.microfono !== 'granted') {
+        toast.error('Permiso de micrófono denegado. Activa el permiso para LemWriter Local en los ajustes de Android.');
+        return;
+      }
+      if (permisos.notificaciones === 'denied') {
+        toast('Sin permiso de notificaciones la grabación con pantalla apagada puede cortarse.', { icon: '⚠️', duration: 5000 });
+      }
+      await asegurarCarpetaGrabaciones();
+      const ahora = new Date();
+      let id = nuevoIdGrabacion(ahora);
+      if (grabaciones.some((g) => g.id === id)) id = `${id}-${ahora.getMilliseconds()}`;
+      const grabacion = crearGrabacion(id, ahora, promptHintRef.current);
+      const uri = await uriAbsolutaGrabacion(grabacion.archivo);
+      const ruta = uri.replace(/^file:\/\//, '');
+      await persistirGrabacion(grabacion);
+      grabacionActualRef.current = grabacion;
+      modoActualRef.current = 'extendido';
+      const resultado = await GrabadorExtendido.iniciar({ ruta: decodeURIComponent(ruta) });
+      if (resultado.estado !== 'grabando') throw new Error(resultado.mensaje || 'El grabador no confirmó que esté grabando.');
+      setModoExtendido(true);
+      setDictando(true);
+      fijarExtendidoEstado('grabando');
+      setTiempoGrabacion(0);
+      setDetalleExtendido('Grabando y guardando el audio en el teléfono. Puedes apagar la pantalla.');
+      iniciarTimerExtendido();
+      toast('🎙️ Grabando sermón. El audio se guarda en el teléfono.', { icon: '🎤', duration: 3000 });
+    } catch (err: any) {
+      console.error('Error al iniciar Extendido nativo:', err);
+      const actual = grabacionActualRef.current;
+      if (actual && actual.estado === 'grabando') {
+        await persistirGrabacion(cambiarEstado(actual, 'error', { error: err?.message || 'No se pudo iniciar la grabación.' }));
+      }
+      fijarExtendidoEstado('error');
+      setDictando(false);
+      setModoExtendido(true);
+      setDetalleExtendido(`No se pudo iniciar la grabación: ${err?.message || err}`);
+      toast.error('No se pudo iniciar la grabación extendida.');
+    }
+  };
+
+  const pausarExtendido = async () => {
+    if (!Capacitor.isNativePlatform()) {
+      toast('Pausar solo está disponible en la app Android.', { icon: 'ℹ️' });
+      return;
+    }
+    if (extendidoEstadoRef.current !== 'grabando') return;
+    try {
+      const { GrabadorExtendido } = await import('../lib/grabadorNativo');
+      const r = await GrabadorExtendido.pausar();
+      setDictando(false);
+      fijarExtendidoEstado('pausado');
+      setTiempoGrabacion(Math.floor(r.duracionSeg));
+      setDetalleExtendido('Grabación en pausa. El audio grabado ya está guardado.');
+      const actual = grabacionActualRef.current;
+      if (actual) await persistirGrabacion(cambiarEstado(actual, 'pausada', { duracionSeg: r.duracionSeg }));
+    } catch (err: any) {
+      toast.error(err?.message || 'No se pudo pausar la grabación.');
+    }
+  };
+
+  const reanudarExtendido = async () => {
+    if (!Capacitor.isNativePlatform() || extendidoEstadoRef.current !== 'pausado') return;
+    try {
+      const { GrabadorExtendido } = await import('../lib/grabadorNativo');
+      const r = await GrabadorExtendido.reanudar();
+      setDictando(true);
+      fijarExtendidoEstado('grabando');
+      setTiempoGrabacion(Math.floor(r.duracionSeg));
+      setDetalleExtendido('Grabando y guardando el audio en el teléfono. Puedes apagar la pantalla.');
+      iniciarTimerExtendido();
+      const actual = grabacionActualRef.current;
+      if (actual) await persistirGrabacion(cambiarEstado(actual, 'grabando', { duracionSeg: r.duracionSeg }));
+    } catch (err: any) {
+      toast.error(err?.message || 'No se pudo reanudar la grabación.');
+    }
+  };
+
+  const detenerExtendido = async () => {
+    if (!Capacitor.isNativePlatform()) return;
+    if (extendidoEstadoRef.current !== 'grabando' && extendidoEstadoRef.current !== 'pausado') return;
+    try {
+      const { GrabadorExtendido } = await import('../lib/grabadorNativo');
+      const r = await GrabadorExtendido.detener();
+      setTiempoGrabacion(Math.floor(r.duracionSeg));
+      await finalizarGrabacionYTranscribir(r.duracionSeg, r.bytes);
+    } catch (err: any) {
+      // El archivo ADTS sigue legible aunque detener falle: queda pendiente.
+      toast.error(err?.message || 'Hubo un problema al detener; el audio guardado se conserva.');
+      await finalizarGrabacionYTranscribir();
+    }
+  };
+
+  const cancelarTranscripcion = () => {
+    abortTranscripcionRef.current?.abort();
+  };
+
+  const reintentarGrabacion = (id: string) => {
+    const g = grabaciones.find((x) => x.id === id);
+    if (g && puedeTranscribir(g)) void transcribirGrabacion(g);
+  };
+
+  const insertarTextoGrabacion = async (id: string) => {
+    const g = grabaciones.find((x) => x.id === id);
+    if (!g) return;
+    const texto = textoPendienteDeInsertar(g);
+    if (!texto) return;
+    onResultRef.current?.(texto);
+    await persistirGrabacion({ ...g, insertada: true });
+    toast.success('Texto insertado en el editor.');
+  };
+
+  const borrarGrabacion = async (id: string) => {
+    const g = grabaciones.find((x) => x.id === id);
+    if (!g) return;
+    if (grabacionActualRef.current?.id === id && (extendidoEstadoRef.current === 'grabando' || extendidoEstadoRef.current === 'pausado')) {
+      toast.error('Detén la grabación antes de borrarla.');
+      return;
+    }
+    await borrarGrabacionFs(g);
+    setGrabaciones((prev) => prev.filter((x) => x.id !== id));
+    toast.success('Grabación borrada del teléfono.');
+  };
+
+  // Al abrir (solo APK): lista de grabaciones, reconciliación y escucha de
+  // acciones de la notificación (pausar/reanudar/detener con pantalla apagada).
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let handle: { remove: () => Promise<void> } | null = null;
+    let cancelado = false;
+    (async () => {
+      try {
+        const { GrabadorExtendido } = await import('../lib/grabadorNativo');
+        handle = await GrabadorExtendido.addListener('estadoGrabacion', (datos) => {
+          if (datos.estado === 'pausado' && extendidoEstadoRef.current === 'grabando') {
+            setDictando(false);
+            fijarExtendidoEstado('pausado');
+            setTiempoGrabacion(Math.floor(datos.duracionSeg));
+            setDetalleExtendido('Grabación en pausa (desde la notificación).');
+            const actual = grabacionActualRef.current;
+            if (actual) void persistirGrabacion(cambiarEstado(actual, 'pausada', { duracionSeg: datos.duracionSeg }));
+          } else if (datos.estado === 'grabando' && extendidoEstadoRef.current === 'pausado') {
+            setDictando(true);
+            fijarExtendidoEstado('grabando');
+            setTiempoGrabacion(Math.floor(datos.duracionSeg));
+            iniciarTimerExtendido();
+            const actual = grabacionActualRef.current;
+            if (actual) void persistirGrabacion(cambiarEstado(actual, 'grabando', { duracionSeg: datos.duracionSeg }));
+          } else if (datos.estado === 'detenida') {
+            void finalizarGrabacionYTranscribir(datos.duracionSeg, datos.bytes);
+          } else if (datos.estado === 'error') {
+            setDictando(false);
+            fijarExtendidoEstado('error');
+            setDetalleExtendido(`La grabación se detuvo con un error: ${datos.mensaje || 'desconocido'}. El audio guardado se conserva.`);
+            void finalizarGrabacionYTranscribir(datos.duracionSeg, datos.bytes);
+          }
+        });
+        const [lista, estadoNativo] = await Promise.all([
+          listarGrabaciones(),
+          GrabadorExtendido.estado().catch(() => null),
+        ]);
+        if (cancelado) return;
+        const grabandoAhora = estadoNativo?.estado === 'grabando' || estadoNativo?.estado === 'pausado';
+        const reconciliadas: Grabacion[] = [];
+        for (const g of lista) {
+          const esActual = grabandoAhora && (g.estado === 'grabando' || g.estado === 'pausada');
+          const r = reconciliarAlAbrir(g, esActual);
+          if (r.estado !== g.estado) await guardarMetadatos(r).catch(() => {});
+          reconciliadas.push(r);
+          if (esActual && !grabacionActualRef.current) {
+            grabacionActualRef.current = r;
+            modoActualRef.current = 'extendido';
+            setModoExtendido(true);
+            setDictando(estadoNativo?.estado === 'grabando');
+            fijarExtendidoEstado(estadoNativo?.estado === 'grabando' ? 'grabando' : 'pausado');
+            setTiempoGrabacion(Math.floor(estadoNativo?.duracionSeg ?? r.duracionSeg));
+            setDetalleExtendido('Grabación en curso recuperada.');
+            iniciarTimerExtendido();
+          }
+        }
+        setGrabaciones(reconciliadas);
+      } catch (e) {
+        console.warn('No se pudieron cargar las grabaciones guardadas:', e);
+      }
+    })();
+    return () => {
+      cancelado = true;
+      handle?.remove().catch(() => {});
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Iniciar grabación general
   const iniciarGrabacion = async (esExtendido: boolean) => {
     console.log('[LemWriter] isNativePlatform:', Capacitor.isNativePlatform());
@@ -669,81 +1029,13 @@ export function useDictado(
 
     // ── 1. Manejo nativo para Capacitor (Android APK) ─────────────────────────
     if (Capacitor.isNativePlatform()) {
+      if (esExtendido) {
+        await iniciarExtendidoNativo();
+        return;
+      }
       try {
         const { SpeechRecognition } = await import('@capacitor-community/speech-recognition');
-        if (!esExtendido) {
-          await iniciarDictadoNativo(SpeechRecognition);
-          return;
-        }
-
-        const perm = await SpeechRecognition.requestPermissions();
-        if (perm.speechRecognition !== 'granted') {
-          toast.error('Permiso de micrófono denegado en LemWriter');
-          setDictando(false);
-          setModoExtendido(false);
-          return;
-        }
-
-        activeNativeRef.current = true;
-        dictandoActivoRef.current = true;
-        setDictando(true);
-        setModoExtendido(esExtendido);
-        setTiempoGrabacion(0);
-
-        if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
-        timerIntervalRef.current = setInterval(() => {
-          setTiempoGrabacion((prev) => prev + 1);
-        }, 1000);
-
-        toast(
-          esExtendido
-            ? '🎙️ Grabando sermón continuo... Pulsa Extendido para detener.'
-            : '🎙️ Dictado nativo iniciado. Habla cerca del micrófono.',
-          { icon: '🎤', duration: 3000 }
-        );
-
-        let previousMatch = '';
-        const runNativeSession = async () => {
-          if (!activeNativeRef.current) return;
-          previousMatch = '';
-          try {
-            await SpeechRecognition.start({ language: 'es-MX', partialResults: true, popup: false });
-          } catch (err) {
-            console.warn('Error iniciando SpeechRecognition nativo:', err);
-          }
-        };
-
-        try {
-          await SpeechRecognition.removeAllListeners();
-        } catch {}
-
-        SpeechRecognition.addListener('partialResults', (data: { matches: string[] }) => {
-          const currentMatch = data.matches?.[0] ?? '';
-          if (currentMatch && currentMatch !== previousMatch) {
-            const delta = currentMatch.startsWith(previousMatch)
-              ? currentMatch.slice(previousMatch.length).trim()
-              : currentMatch.trim();
-            if (delta) {
-              onResultRef.current?.(delta);
-            }
-            previousMatch = currentMatch;
-          }
-        });
-
-        SpeechRecognition.addListener('listeningState', async (data: { status: string }) => {
-          if (data.status === 'stopped') {
-            if (modoActualRef.current === 'extendido' && activeNativeRef.current) {
-              await new Promise((r) => setTimeout(r, 300));
-              if (activeNativeRef.current) {
-                runNativeSession();
-              }
-            } else if (!activeNativeRef.current) {
-              detenerGrabacion();
-            }
-          }
-        });
-
-        await runNativeSession();
+        await iniciarDictadoNativo(SpeechRecognition);
         return;
       } catch (err: any) {
         console.error('Error al inicializar SpeechRecognition nativo:', err);
@@ -773,6 +1065,14 @@ export function useDictado(
 
     // En Capacitor Android
     if (Capacitor.isNativePlatform()) {
+      if (extendidoEstadoRef.current === 'grabando' || extendidoEstadoRef.current === 'pausado') {
+        void detenerExtendido();
+        return;
+      }
+      if (extendidoEstadoRef.current === 'transcribiendo') {
+        cancelarTranscripcion();
+        return;
+      }
       activeNativeRef.current = false;
       liberarRecursos();
       setDictando(false);
@@ -816,6 +1116,7 @@ export function useDictado(
   };
 
   const toggleDictado = () => {
+    if (extendidoEstadoRef.current !== 'inactivo' && extendidoEstadoRef.current !== 'error') return;
     if (dictando || (activeNativeRef.current && modoActualRef.current === 'dictado')) {
       detenerGrabacion();
       return;
@@ -824,6 +1125,11 @@ export function useDictado(
   };
 
   const toggleExtendido = () => {
+    if (extendidoEstadoRef.current === 'grabando' || extendidoEstadoRef.current === 'pausado') {
+      void detenerExtendido();
+      return;
+    }
+    if (extendidoEstadoRef.current === 'transcribiendo') return;
     if (dictando || (activeNativeRef.current && modoActualRef.current === 'dictado')) {
       detenerGrabacion();
       return;
@@ -840,6 +1146,17 @@ export function useDictado(
     audioLevel,
     toggleDictado,
     toggleExtendido,
-    detenerTodo: detenerGrabacion
+    detenerTodo: detenerGrabacion,
+    extendidoEstado,
+    progresoTranscripcion,
+    detalleExtendido,
+    grabaciones,
+    pausarExtendido,
+    reanudarExtendido,
+    detenerExtendido,
+    cancelarTranscripcion,
+    reintentarGrabacion,
+    insertarTextoGrabacion,
+    borrarGrabacion
   };
 }

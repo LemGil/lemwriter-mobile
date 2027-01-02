@@ -317,24 +317,6 @@ export default function App() {
             <span>📦</span>
             <span>RESPALDO</span>
           </button>
-          {ES_LOCAL && (
-            <button
-              onClick={() => { window.location.hash = 'prueba-tinyasr'; setPruebaTinyAsr(true) }}
-              title="Prueba del motor TinyASR (etapa 2, todavía no es Extendido)"
-              style={{
-                background: 'rgba(20, 43, 55, 0.7)',
-                border: '1px dashed rgba(201, 162, 74, 0.5)',
-                color: '#9BB0BD',
-                padding: '6px 10px',
-                borderRadius: '8px',
-                cursor: 'pointer',
-                fontSize: '11px',
-                fontWeight: 600,
-              }}
-            >
-              PRUEBA TINYASR
-            </button>
-          )}
           <PWAInstallButton compact />
           {!ES_LOCAL && (
           <button

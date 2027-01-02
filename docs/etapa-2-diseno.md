@@ -168,3 +168,41 @@ Pantalla **«Prueba TinyASR»** (botón en la cabecera de LemWriter Local o
   decodificar en nativo por trozos.
 - **Licencia:** ver `docs/etapa-2-licencias.md` (Apache-2.0, no GPL; el
   riesgo real es la RVG si se monetiza).
+
+## Actualización 2027-01-02: prueba superada e integración
+
+Lem ejecutó la prueba en su teléfono (APK-50) con un audio de 47 min 29 s:
+proceso 7 min 32 s (6,3× tiempo real, 1 hilo), memoria WASM 110 MiB,
+6.157 palabras, sin fallos; descarga inicial 7 min 06 s y carga del modelo
+0,5 s. Con ese resultado aprobó integrar TinyASR en Extendido.
+
+Integración realizada en esta rama:
+
+- Plugin nativo propio `GrabadorExtendido` (Java, sin dependencias nuevas):
+  MediaRecorder ADTS AAC mono 44,1 kHz ~64 kbps, iniciar/pausar/reanudar/
+  detener, servicio en primer plano tipo `microphone` con notificación y
+  acciones pausar/reanudar/detener. ADTS se eligió frente a M4A porque cada
+  frame es independiente: si la app muere grabando, el audio sigue legible
+  hasta el último frame (un M4A sin índice moov quedaría ilegible).
+- Audio + metadatos JSON en `Documents/LemWriter/Grabaciones/` con estados
+  grabando/pausada/pendiente/transcribiendo/transcrita/error. El audio solo
+  se borra con borrado manual confirmado; nunca tras transcribir.
+- Al detener se transcribe con TinyASR (worker de un solo hilo, trozos de
+  5 s, progreso y cancelación). Si falla o se cancela, el audio queda
+  pendiente/error y se puede reintentar desde la lista de grabaciones.
+  El texto se inserta una sola vez (marca `insertada` en los metadatos).
+- Modelo: descarga bajo demanda y guardado persistente en `Directory.Data`
+  (`LemWriter/TinyASR/`), migrando sin redescargar lo que la pantalla de
+  prueba ya bajó a Cache Storage. Sin internet tras la descarga.
+- El botón «PRUEBA TINYASR» se retiró de la cabecera; la pantalla sigue
+  accesible por la ruta oculta `#prueba-tinyasr` para diagnóstico.
+- En web, Extendido sigue como antes (MediaRecorder + servidor); la
+  grabación guardada con pausa es de la app Android.
+- NOTICE.md gana la sección TinyASR (Apache-2.0, YODAS CC BY 3.0, Silero
+  MIT) y la copia de la licencia en `docs/licencias/apache-2.0.txt`.
+
+Pendiente de verificar en el teléfono (no hay SDK Android en el entorno de
+desarrollo; compila GitHub Actions): grabación con pantalla apagada en el
+dispositivo de Lem, decodificación ADTS AAC de una grabación larga en el
+WebView, y que la notificación/pausa desde fuera de la app se refleja en la
+interfaz.

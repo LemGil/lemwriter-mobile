@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Etapa 2 (Extendido): servicio en primer plano tipo microphone para
+         grabar con la pantalla apagada, y su notificación con acciones.
+         FOREGROUND_SERVICE_MICROPHONE lo exige Android 14+ y
+         POST_NOTIFICATIONS se pide en tiempo de ejecución en Android 13+;
+         en versiones anteriores ambas declaraciones se ignoran. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- LemWriter Local: leer las carpetas de Documentos/LemWriter aunque
          vengan de una instalación anterior (Android las "hereda" solo con
          este permiso; en Android 13+ el usuario concede el acceso a todos
@@ -29,6 +37,13 @@
             </intent-filter>
 
         </activity>
+
+        <!-- Etapa 2 (Extendido): posee el MediaRecorder y mantiene la
+             grabación con la pantalla apagada. Solo lo arranca la app. -->
+        <service
+            android:name=".ServicioGrabacion"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

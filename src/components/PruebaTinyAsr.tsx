@@ -99,7 +99,7 @@ export default function PruebaTinyAsr({ alSalir }: { alSalir: () => void }) {
     new Promise<any>((resolver, rechazar) => esperaRef.current.set(tipo, { resolver, rechazar }))
 
   const crearWorker = () => {
-    const worker = new Worker(new URL('../workers/tinyasrPrueba.worker.ts', import.meta.url), {
+    const worker = new Worker(new URL('../workers/tinyasr.worker.ts', import.meta.url), {
       type: 'module',
     })
     worker.onmessage = (ev: MessageEvent) => {

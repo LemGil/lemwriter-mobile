@@ -167,22 +167,6 @@ describe('useDictado: dictado nativo Android', () => {
     expect(nativeMocks.speechRecognition.start).not.toHaveBeenCalled()
   })
 
-  it('conserva el reinicio del reconocimiento en modo Extendido', async () => {
-    const { result } = renderHook(() => useDictado(vi.fn()))
-
-    await act(async () => {
-      result.current.toggleExtendido()
-    })
-    await waitFor(() => expect(nativeMocks.speechRecognition.start).toHaveBeenCalledTimes(1))
-    expect(result.current.modoExtendido).toBe(true)
-
-    await act(async () => {
-      nativeMocks.setListening(false)
-      await nativeMocks.emit('listeningState', { status: 'stopped' })
-    })
-    await waitFor(() => expect(nativeMocks.speechRecognition.start).toHaveBeenCalledTimes(2), { timeout: 2000 })
-  })
-
   it('se detiene si cada sesión muere tras resolver start (plugin real)', async () => {
     nativeMocks.speechRecognition.start.mockImplementation(async () => {
       nativeMocks.setListening(true)
@@ -196,7 +180,7 @@ describe('useDictado: dictado nativo Android', () => {
     expect(result.current.reintentando).toBe(false)
   })
 
-  it.each(['toggleDictado', 'toggleExtendido'] as const)('no duplica el resultado final tras stopped (%s)', async (accion) => {
+  it.each(['toggleDictado'] as const)('no duplica el resultado final tras stopped (%s)', async (accion) => {
     const onResult = vi.fn()
     const { result } = renderHook(() => useDictado(onResult))
     await act(async () => { result.current[accion]() })
