@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   cambiarEstado,
   crearGrabacion,
+  crearGrabacionSubida,
   esGrabacionValida,
+  extensionAudioSubido,
   nuevoIdGrabacion,
   puedeTranscribir,
+  puedeVolverATranscribir,
   reconciliarAlAbrir,
   rutaAudio,
   textoPendienteDeInsertar,
@@ -49,7 +52,35 @@ describe('grabaciones de Extendido', () => {
     expect(textoPendienteDeInsertar(transcrita)).toBe('Sermón')
     expect(textoPendienteDeInsertar({ ...transcrita, insertada: true })).toBeNull()
     expect(puedeTranscribir(transcrita)).toBe(false)
+    expect(puedeVolverATranscribir(transcrita)).toBe(true)
+    // Volver a transcribir: transcrita -> transcribiendo -> transcrita.
+    const reTranscribiendo = cambiarEstado(transcrita, 'transcribiendo')
+    expect(reTranscribiendo.estado).toBe('transcribiendo')
+    expect(reTranscribiendo.texto).toBe('  Sermón  ')
+    // Si la app se cierra re-transcribiendo, el texto anterior sigue válido.
+    expect(reconciliarAlAbrir(reTranscribiendo, false)).toMatchObject({ estado: 'transcrita', texto: '  Sermón  ' })
     expect(textoPendienteDeInsertar({ ...base, estado: 'pendiente', texto: 'x' })).toBeNull()
+  })
+
+  it('valida el formato de un audio subido y crea sus metadatos sin tocar el original', () => {
+    expect(extensionAudioSubido('sermon.mp3')).toBe('mp3')
+    expect(extensionAudioSubido('SERMON.M4A')).toBe('m4a')
+    expect(extensionAudioSubido('sermon.wav')).toBe('wav')
+    expect(extensionAudioSubido('sermon.ogg')).toBe('ogg')
+    expect(extensionAudioSubido('sermon.txt')).toBeNull()
+    expect(extensionAudioSubido('sermon')).toBeNull()
+    expect(extensionAudioSubido('sermon', 'audio/mpeg')).toBe('mp3')
+    const subida = crearGrabacionSubida('audio-20270102-030500', new Date('2027-01-02T03:05:00'), '2PED 1.3-4.mp3', 'mp3', 12345, 'Proyecto - Sección')
+    expect(subida).toMatchObject({
+      archivo: 'audio-20270102-030500.mp3',
+      estado: 'pendiente',
+      origen: 'subido',
+      nombreOriginal: '2PED 1.3-4.mp3',
+      bytes: 12345,
+      contexto: 'Proyecto - Sección',
+    })
+    expect(rutaAudio(subida)).toBe('LemWriter/Grabaciones/audio-20270102-030500.mp3')
+    expect(puedeTranscribir(subida)).toBe(true)
   })
 
   it('valida metadatos leídos de disco', () => {

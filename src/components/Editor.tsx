@@ -490,6 +490,8 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
     detenerExtendido,
     cancelarTranscripcion,
     reintentarGrabacion,
+    volverATranscribirGrabacion,
+    subirAudioYTranscribir,
     insertarTextoGrabacion,
     borrarGrabacion
   } = useDictado(
@@ -515,6 +517,7 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
     proyecto.title + (seccionActiva ? ' - ' + seccionActiva.title : '')
   )
   const dictadoEnCurso = dictando || reintentando
+  const inputAudioSubidoRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     cargarSecciones()
@@ -3382,8 +3385,8 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                 {grabaciones.map((g) => (
                   <div key={g.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', background: 'rgba(23,54,70,0.7)', borderRadius: '8px', padding: '7px 9px' }}>
                     <span style={{ flex: 2, minWidth: '150px' }}>
-                      {new Date(g.creadaEn).toLocaleString('es')} · {formatearTiempo(Math.round(g.duracionSeg))} ·{' '}
-                      {g.estado === 'pendiente' ? 'pendiente de transcribir' : g.estado === 'error' ? 'error al transcribir' : g.estado === 'transcrita' ? (g.insertada ? 'transcrita e insertada' : 'transcrita, sin insertar') : g.estado}
+                      {g.nombreOriginal ? `«${g.nombreOriginal}» · ` : ''}{new Date(g.creadaEn).toLocaleString('es')} · {formatearTiempo(Math.round(g.duracionSeg))} ·{' '}
+                      {g.estado === 'pendiente' ? 'pendiente de transcribir' : g.estado === 'error' ? 'error al transcribir' : g.estado === 'transcribiendo' ? 'transcribiendo…' : g.estado === 'transcrita' ? (g.insertada ? 'transcrita e insertada' : 'transcrita, sin insertar') : g.estado}
                       {g.contexto ? ` · ${g.contexto}` : ''}
                     </span>
                     {(g.estado === 'pendiente' || g.estado === 'error') && extendidoEstado !== 'transcribiendo' && (
@@ -3391,12 +3394,18 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
                         Transcribir
                       </button>
                     )}
-                    {g.estado === 'transcrita' && !g.insertada && g.texto && (
+                    {g.estado === 'transcrita' && extendidoEstado !== 'transcribiendo' && (
+                      <button onClick={() => volverATranscribirGrabacion(g.id)} style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(201,162,74,0.5)', background: '#1E3D4F', color: '#DFBE72', fontWeight: 700, cursor: 'pointer' }}>
+                        Volver a transcribir
+                      </button>
+                    )}
+                    {g.estado === 'transcrita' && !g.insertada && g.texto && extendidoEstado !== 'transcribiendo' && (
                       <button onClick={() => insertarTextoGrabacion(g.id)} style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(201,162,74,0.5)', background: '#1E3D4F', color: '#DFBE72', fontWeight: 700, cursor: 'pointer' }}>
                         Insertar texto
                       </button>
                     )}
                     <button
+                      disabled={extendidoEstado === 'transcribiendo'}
                       onClick={() => { if (window.confirm('¿Borrar esta grabación y su audio del teléfono? No se puede deshacer.')) borrarGrabacion(g.id) }}
                       style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(255,133,136,0.5)', background: 'transparent', color: '#FFB3B5', fontWeight: 700, cursor: 'pointer' }}
                     >
@@ -3504,6 +3513,42 @@ export default function Editor({ proyecto, onBack, onUpdateProyecto }: EditorPro
               )}
             </button>
           </div>
+
+          {/* Subir un audio grabado previamente y transcribirlo (sin tocar el original) */}
+          <input
+            ref={inputAudioSubidoRef}
+            type="file"
+            accept="audio/*,.mp3,.m4a,.wav,.ogg"
+            style={{ display: 'none' }}
+            aria-label="Subir audio y transcribir"
+            onChange={(e) => {
+              const archivo = e.target.files?.[0]
+              e.target.value = ''
+              if (archivo) void subirAudioYTranscribir(archivo)
+            }}
+          />
+          <button
+            onClick={() => inputAudioSubidoRef.current?.click()}
+            disabled={transcribiendo || extendidoEstado === 'grabando' || extendidoEstado === 'pausado'}
+            title="Subir un audio MP3, M4A, WAV u OGG grabado previamente y transcribirlo en el teléfono, sin modificar el original"
+            aria-label="Subir audio y transcribir"
+            style={{
+              width: '100%',
+              padding: '10px 8px',
+              borderRadius: '10px',
+              border: '1px dashed rgba(201, 162, 74, 0.45)',
+              background: 'rgba(23, 54, 70, 0.55)',
+              color: '#DFBE72',
+              fontFamily: "'Cinzel', serif",
+              fontWeight: 700,
+              fontSize: '11.5px',
+              letterSpacing: '0.3px',
+              cursor: transcribiendo ? 'not-allowed' : 'pointer',
+              opacity: transcribiendo ? 0.6 : 1
+            }}
+          >
+            ⬆ Subir audio y transcribir (MP3, M4A, WAV, OGG)
+          </button>
         </div>
       )}
 

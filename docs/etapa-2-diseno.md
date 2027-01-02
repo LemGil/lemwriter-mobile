@@ -206,3 +206,18 @@ desarrollo; compila GitHub Actions): grabación con pantalla apagada en el
 dispositivo de Lem, decodificación ADTS AAC de una grabación larga en el
 WebView, y que la notificación/pausa desde fuera de la app se refleja en la
 interfaz.
+
+Detalles añadidos en la misma rama (2027-01-02, tras pasar Lem las pruebas
+en el teléfono; el segundo era su etapa 3 y pidió hacerlo aquí):
+
+- «Volver a transcribir» en grabaciones ya transcritas: progreso y
+  cancelación; si falla o se cancela se conserva el texto anterior; el
+  texto nuevo se guarda con `insertada=false` y solo entra al editor con
+  «Insertar texto», sin duplicar automáticamente.
+- «Subir audio y transcribir» (MP3/M4A/WAV/OGG): el archivo se copia por
+  trozos a `Documents/LemWriter/Grabaciones/` sin modificar el original,
+  con metadatos (nombre original, fecha, duración, origen «subido»,
+  contexto) y el mismo flujo de transcripción, reintento, volver a
+  transcribir, insertar y borrado manual confirmado. Si el WebView no
+  decodifica el contenedor, error claro y la copia queda archivada.
+  Funciona también en web (TinyASR local + almacén del navegador).

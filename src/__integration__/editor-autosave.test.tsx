@@ -61,6 +61,8 @@ vi.mock('../hooks/useDictado', () => ({
     detenerExtendido: vi.fn(),
     cancelarTranscripcion: vi.fn(),
     reintentarGrabacion: vi.fn(),
+    volverATranscribirGrabacion: vi.fn(),
+    subirAudioYTranscribir: vi.fn(),
     insertarTextoGrabacion: vi.fn(),
     borrarGrabacion: vi.fn()
   })

@@ -6,11 +6,15 @@ import {
   borrarGrabacion as borrarGrabacionFs,
   cambiarEstado,
   crearGrabacion,
+  crearGrabacionSubida,
+  extensionAudioSubido,
+  guardarAudioSubido,
   guardarMetadatos,
   leerAudioGrabacion,
   listarGrabaciones,
   nuevoIdGrabacion,
   puedeTranscribir,
+  puedeVolverATranscribir,
   reconciliarAlAbrir,
   textoPendienteDeInsertar,
   uriAbsolutaGrabacion,
@@ -108,6 +112,16 @@ export function useDictado(
       return [g, ...resto].sort((a, b) => b.creadaEn.localeCompare(a.creadaEn));
     });
     if (grabacionActualRef.current?.id === g.id) grabacionActualRef.current = g;
+  };
+
+  /** Fusiona la lista cargada de disco sin pisar cambios ya hechos en sesión. */
+  const fusionarGrabacionesCargadas = (cargadas: Grabacion[]) => {
+    setGrabaciones((prev) => {
+      const idsPrev = new Set(prev.map((g) => g.id));
+      return [...prev, ...cargadas.filter((g) => !idsPrev.has(g.id))].sort((a, b) =>
+        b.creadaEn.localeCompare(a.creadaEn),
+      );
+    });
   };
 
   const persistirGrabacion = async (g: Grabacion) => {
@@ -741,9 +755,16 @@ export function useDictado(
 
   // ── Extendido nativo (etapa 2): grabar guardando + TinyASR al detener ─────
 
-  const transcribirGrabacion = async (grabacion: Grabacion) => {
+  const transcribirGrabacion = async (
+    grabacion: Grabacion,
+    opciones: { retranscripcion?: boolean } = {},
+  ) => {
     if (transcribiendoIdRef.current) return;
-    if (!puedeTranscribir(grabacion) && grabacion.estado !== 'transcribiendo') return;
+    const retranscripcion = opciones.retranscripcion === true && grabacion.estado === 'transcrita';
+    if (!puedeTranscribir(grabacion) && !retranscripcion && grabacion.estado !== 'transcribiendo') return;
+    // Texto anterior: si la re-transcripción falla o se cancela, se conserva.
+    const textoAnterior = retranscripcion ? grabacion.texto : undefined;
+    const insertadaAnterior = retranscripcion ? grabacion.insertada : undefined;
     transcribiendoIdRef.current = grabacion.id;
     const abort = new AbortController();
     abortTranscripcionRef.current = abort;
@@ -753,15 +774,30 @@ export function useDictado(
     setTranscribiendo(true);
     fijarExtendidoEstado('transcribiendo');
     setProgresoTranscripcion(null);
-    setDetalleExtendido('Preparando la transcripción en el teléfono…');
+    setDetalleExtendido(
+      retranscripcion
+        ? 'Volviendo a transcribir en el teléfono… el texto anterior se conserva si algo falla.'
+        : 'Preparando la transcripción en el teléfono…',
+    );
     let g = await persistirGrabacion(
-      cambiarEstado({ ...grabacion, estado: 'pendiente' }, 'transcribiendo', { error: undefined }),
+      cambiarEstado(
+        retranscripcion ? grabacion : { ...grabacion, estado: 'pendiente' },
+        'transcribiendo',
+        { error: undefined },
+      ),
     );
     try {
       const audio = await leerAudioGrabacion(g);
       if (abort.signal.aborted) throw new TranscripcionCancelada();
       setDetalleExtendido('Decodificando el audio guardado…');
-      const pcm = await decodificarAMono16k(audio);
+      let pcm: Float32Array;
+      try {
+        pcm = await decodificarAMono16k(audio);
+      } catch {
+        throw new Error(
+          'No se pudo decodificar este audio: el formato o contenedor no es compatible con este dispositivo. La copia archivada se conserva; puedes borrarla desde «Grabaciones guardadas».',
+        );
+      }
       const resultado = await transcribirConTinyAsr(pcm, {
         senal: abort.signal,
         alProgreso: (p) => {
@@ -769,14 +805,39 @@ export function useDictado(
           setProgresoTranscripcion(p.fraccion);
         },
       });
-      g = cambiarEstado(g, 'transcrita', { texto: resultado.texto, error: undefined });
-      const texto = textoPendienteDeInsertar(g);
-      if (texto) {
-        onResultRef.current?.(texto);
-        g = { ...g, insertada: true };
-        toast.success('¡Sermón transcrito e insertado! El audio sigue guardado.');
+      const duracionSeg = Math.round((pcm.length / 16000) * 10) / 10;
+      if (!resultado.texto.trim()) {
+        // Sin palabras: en una re-transcripción no se pierde el texto previo.
+        g = cambiarEstado(g, 'transcrita', {
+          texto: textoAnterior,
+          insertada: insertadaAnterior,
+          duracionSeg: g.duracionSeg || duracionSeg,
+          error: undefined,
+        });
+        toast('No se detectaron palabras en el audio. El audio sigue guardado.', { icon: 'ℹ️' });
+      } else if (retranscripcion) {
+        // Texto nuevo guardado, SIN insertar automáticamente: Lem decide
+        // con «Insertar texto» (insertada=false refleja que aún no entró).
+        g = cambiarEstado(g, 'transcrita', {
+          texto: resultado.texto,
+          insertada: false,
+          duracionSeg: g.duracionSeg || duracionSeg,
+          error: undefined,
+        });
+        toast.success('Re-transcripción terminada. Pulsa «Insertar texto» para poner el texto nuevo en el editor.');
       } else {
-        toast('No se detectaron palabras en la grabación. El audio sigue guardado.', { icon: 'ℹ️' });
+        g = cambiarEstado(g, 'transcrita', {
+          texto: resultado.texto,
+          insertada: false,
+          duracionSeg: g.duracionSeg || duracionSeg,
+          error: undefined,
+        });
+        const texto = textoPendienteDeInsertar(g);
+        if (texto) {
+          onResultRef.current?.(texto);
+          g = { ...g, insertada: true };
+          toast.success('¡Sermón transcrito e insertado! El audio sigue guardado.');
+        }
       }
       await persistirGrabacion(g);
       fijarExtendidoEstado('inactivo');
@@ -785,17 +846,34 @@ export function useDictado(
       onStopRef.current?.();
     } catch (err: any) {
       if (err instanceof TranscripcionCancelada || abort.signal.aborted) {
-        await persistirGrabacion(cambiarEstado(g, 'pendiente', { error: undefined }));
+        await persistirGrabacion(
+          retranscripcion
+            ? cambiarEstado(g, 'transcrita', { texto: textoAnterior, insertada: insertadaAnterior, error: undefined })
+            : cambiarEstado(g, 'pendiente', { error: undefined }),
+        );
         fijarExtendidoEstado('inactivo');
         setModoExtendido(false);
-        setDetalleExtendido('Transcripción cancelada. El audio quedó guardado para reintentar.');
+        setDetalleExtendido(
+          retranscripcion
+            ? 'Re-transcripción cancelada. Se conserva el texto anterior y el audio.'
+            : 'Transcripción cancelada. El audio quedó guardado para reintentar.',
+        );
         toast('Transcripción cancelada. El audio quedó guardado.', { icon: 'ℹ️' });
       } else {
         const mensaje = err?.message || 'Error al transcribir la grabación.';
-        await persistirGrabacion(cambiarEstado(g, 'error', { error: mensaje }));
-        fijarExtendidoEstado('error');
-        setDetalleExtendido(`La transcripción falló: ${mensaje} El audio quedó guardado; puedes reintentar.`);
-        toast.error('La transcripción falló. El audio quedó guardado para reintentar.');
+        if (retranscripcion) {
+          await persistirGrabacion(
+            cambiarEstado(g, 'transcrita', { texto: textoAnterior, insertada: insertadaAnterior, error: undefined }),
+          );
+          fijarExtendidoEstado('error');
+          setDetalleExtendido(`La re-transcripción falló: ${mensaje} Se conserva el texto anterior y el audio.`);
+          toast.error('La re-transcripción falló. Se conserva el texto anterior.');
+        } else {
+          await persistirGrabacion(cambiarEstado(g, 'error', { error: mensaje }));
+          fijarExtendidoEstado('error');
+          setDetalleExtendido(`La transcripción falló: ${mensaje} El audio quedó guardado; puedes reintentar.`);
+          toast.error('La transcripción falló. El audio quedó guardado para reintentar.');
+        }
       }
     } finally {
       transcribiendoIdRef.current = null;
@@ -931,6 +1009,56 @@ export function useDictado(
     if (g && puedeTranscribir(g)) void transcribirGrabacion(g);
   };
 
+  const volverATranscribirGrabacion = (id: string) => {
+    const g = grabaciones.find((x) => x.id === id);
+    if (g && puedeVolverATranscribir(g)) return transcribirGrabacion(g, { retranscripcion: true });
+  };
+
+  /**
+   * Subir un audio grabado previamente (MP3/M4A/WAV/OGG): se copia a
+   * Grabaciones sin modificar el original y se transcribe igual que una
+   * grabación de Extendido. Funciona en la APK y en web (TinyASR local).
+   */
+  const subirAudioYTranscribir = async (archivo: File) => {
+    if (transcribiendoIdRef.current || extendidoEstadoRef.current === 'grabando' || extendidoEstadoRef.current === 'pausado') {
+      toast.error('Termina la grabación o transcripción en curso antes de subir un audio.');
+      return;
+    }
+    const extension = extensionAudioSubido(archivo.name, archivo.type);
+    if (!extension) {
+      toast.error('Formato no válido: sube un audio MP3, M4A, WAV u OGG.');
+      setDetalleExtendido('Formato no válido: sube un audio MP3, M4A, WAV u OGG.');
+      return;
+    }
+    if (archivo.size === 0) {
+      toast.error('Ese archivo está vacío.');
+      return;
+    }
+    modoActualRef.current = 'extendido';
+    setModoExtendido(true);
+    setTranscribiendo(true);
+    fijarExtendidoEstado('transcribiendo');
+    setProgresoTranscripcion(0);
+    setDetalleExtendido(`Copiando «${archivo.name}» a Grabaciones (el original no se modifica)…`);
+    try {
+      const ahora = new Date();
+      let id = nuevoIdGrabacion(ahora).replace('grabacion-', 'audio-');
+      if (grabaciones.some((g) => g.id === id)) id = `${id}-${ahora.getMilliseconds()}`;
+      const grabacion = crearGrabacionSubida(id, ahora, archivo.name, extension, archivo.size, promptHintRef.current);
+      await guardarAudioSubido(grabacion, archivo, (fraccion) => setProgresoTranscripcion(fraccion));
+      await persistirGrabacion(grabacion);
+      setTranscribiendo(false);
+      await transcribirGrabacion(grabacion);
+    } catch (err: any) {
+      console.error('Error al subir el audio:', err);
+      fijarExtendidoEstado('error');
+      setTranscribiendo(false);
+      setProgresoTranscripcion(null);
+      setDetalleExtendido(`No se pudo copiar el audio: ${err?.message || err}. El archivo original no se modificó.`);
+      toast.error('No se pudo copiar el audio subido.');
+    }
+  };
+
   const insertarTextoGrabacion = async (id: string) => {
     const g = grabaciones.find((x) => x.id === id);
     if (!g) return;
@@ -956,7 +1084,26 @@ export function useDictado(
   // Al abrir (solo APK): lista de grabaciones, reconciliación y escucha de
   // acciones de la notificación (pausar/reanudar/detener con pantalla apagada).
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
+    if (!Capacitor.isNativePlatform()) {
+      // En web no hay grabador nativo, pero sí grabaciones archivadas
+      // (audios subidos) que deben listarse para reintentar/insertar/borrar.
+      let canceladoWeb = false;
+      listarGrabaciones()
+        .then(async (lista) => {
+          if (canceladoWeb) return;
+          const reconciliadas: Grabacion[] = [];
+          for (const g of lista) {
+            const r = reconciliarAlAbrir(g, false);
+            if (r.estado !== g.estado) await guardarMetadatos(r).catch(() => {});
+            reconciliadas.push(r);
+          }
+          if (!canceladoWeb) fusionarGrabacionesCargadas(reconciliadas);
+        })
+        .catch(() => {});
+      return () => {
+        canceladoWeb = true;
+      };
+    }
     let handle: { remove: () => Promise<void> } | null = null;
     let cancelado = false;
     (async () => {
@@ -1009,7 +1156,7 @@ export function useDictado(
             iniciarTimerExtendido();
           }
         }
-        setGrabaciones(reconciliadas);
+        fusionarGrabacionesCargadas(reconciliadas);
       } catch (e) {
         console.warn('No se pudieron cargar las grabaciones guardadas:', e);
       }
@@ -1156,6 +1303,8 @@ export function useDictado(
     detenerExtendido,
     cancelarTranscripcion,
     reintentarGrabacion,
+    volverATranscribirGrabacion,
+    subirAudioYTranscribir,
     insertarTextoGrabacion,
     borrarGrabacion
   };

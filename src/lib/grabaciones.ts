@@ -29,6 +29,10 @@ export interface Grabacion {
   insertada?: boolean
   error?: string
   bytes?: number
+  /** 'grabado' con Extendido o 'subido' desde un archivo previo. */
+  origen?: 'grabado' | 'subido'
+  /** Nombre del archivo original cuando origen es 'subido'. */
+  nombreOriginal?: string
 }
 
 export function nombreArchivoGrabacion(id: string): string {
@@ -55,6 +59,57 @@ export function crearGrabacion(id: string, ahora: Date, contexto?: string): Grab
     duracionSeg: 0,
     estado: 'grabando',
     contexto,
+    origen: 'grabado',
+  }
+}
+
+// ── Audio subido (archivo grabado previamente) ──────────────────────────────
+
+export const EXTENSIONES_AUDIO_SUBIDO = ['mp3', 'm4a', 'wav', 'ogg'] as const
+export type ExtensionAudioSubido = (typeof EXTENSIONES_AUDIO_SUBIDO)[number]
+
+const MIME_A_EXTENSION: Record<string, ExtensionAudioSubido> = {
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/x-m4a': 'm4a',
+  'audio/m4a': 'm4a',
+  'audio/mp4': 'm4a',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/wave': 'wav',
+  'audio/ogg': 'ogg',
+}
+
+/**
+ * Extensión válida de un audio subido, o null si no es MP3/M4A/WAV/OGG.
+ * Manda la extensión del nombre; el MIME solo ayuda si el nombre no la trae
+ * (algunos selectores de Android entregan nombres sin extensión útil).
+ */
+export function extensionAudioSubido(nombre: string, tipoMime = ''): ExtensionAudioSubido | null {
+  const ext = nombre.trim().toLowerCase().split('.').pop() ?? ''
+  if ((EXTENSIONES_AUDIO_SUBIDO as readonly string[]).includes(ext)) return ext as ExtensionAudioSubido
+  if (ext === 'oga') return 'ogg'
+  return MIME_A_EXTENSION[tipoMime.trim().toLowerCase()] ?? null
+}
+
+export function crearGrabacionSubida(
+  id: string,
+  ahora: Date,
+  nombreOriginal: string,
+  extension: ExtensionAudioSubido,
+  bytes: number,
+  contexto?: string,
+): Grabacion {
+  return {
+    id,
+    archivo: `${id}.${extension}`,
+    creadaEn: ahora.toISOString(),
+    duracionSeg: 0,
+    estado: 'pendiente',
+    contexto,
+    bytes,
+    origen: 'subido',
+    nombreOriginal,
   }
 }
 
@@ -69,7 +124,7 @@ const TRANSICIONES: Record<EstadoGrabacion, EstadoGrabacion[]> = {
   pausada: ['grabando', 'pendiente', 'error'],
   pendiente: ['transcribiendo', 'error'],
   transcribiendo: ['transcrita', 'pendiente', 'error'],
-  transcrita: [],
+  transcrita: ['transcribiendo'],
   error: ['transcribiendo', 'pendiente'],
 }
 
@@ -87,15 +142,24 @@ export function cambiarEstado(g: Grabacion, estado: EstadoGrabacion, extra: Part
  */
 export function reconciliarAlAbrir(g: Grabacion, grabandoAhora: boolean): Grabacion {
   if (grabandoAhora) return g
+  if (g.estado === 'transcribiendo' && g.texto?.trim()) {
+    // Se cerró durante una re-transcripción: el texto anterior sigue válido.
+    return { ...g, estado: 'transcrita', error: undefined }
+  }
   if (g.estado === 'grabando' || g.estado === 'pausada' || g.estado === 'transcribiendo') {
     return { ...g, estado: 'pendiente', error: undefined }
   }
   return g
 }
 
-/** ¿Se puede (re)transcribir? Solo pendiente o error; transcrita no se repite. */
+/** ¿Se puede transcribir por primera vez o reintentar tras un fallo? */
 export function puedeTranscribir(g: Grabacion): boolean {
   return g.estado === 'pendiente' || g.estado === 'error'
+}
+
+/** ¿Se puede volver a transcribir una grabación ya transcrita? */
+export function puedeVolverATranscribir(g: Grabacion): boolean {
+  return g.estado === 'transcrita'
 }
 
 /** Texto listo para insertar sin duplicar: transcrita y aún no insertada. */
@@ -185,6 +249,36 @@ export async function leerAudioGrabacion(g: Grabacion): Promise<ArrayBuffer> {
   const { data } = await Filesystem.readFile({ path: rutaAudio(g), directory: Directory.Documents })
   if (typeof data !== 'string') return (data as Blob).arrayBuffer()
   return base64ABuffer(data)
+}
+
+/**
+ * Copia un audio subido a la carpeta de grabaciones por trozos, sin tocar
+ * el archivo original y sin cargar archivos grandes enteros en memoria.
+ * El trozo es múltiplo de 3 para que el base64 de cada trozo sea exacto.
+ */
+export async function guardarAudioSubido(
+  g: Grabacion,
+  archivo: Blob,
+  alProgreso?: (fraccion: number) => void,
+): Promise<void> {
+  const { Filesystem, Directory } = await fs()
+  await asegurarCarpetaGrabaciones()
+  const TROZO = 3 * 1024 * 1024
+  let escrito = 0
+  let primero = true
+  while (escrito < archivo.size || primero) {
+    const trozo = archivo.slice(escrito, Math.min(archivo.size, escrito + TROZO))
+    const datos = bufferABase64(await trozo.arrayBuffer())
+    if (primero) {
+      await Filesystem.writeFile({ path: rutaAudio(g), data: datos, directory: Directory.Documents, recursive: true })
+      primero = false
+    } else {
+      await Filesystem.appendFile({ path: rutaAudio(g), data: datos, directory: Directory.Documents })
+    }
+    escrito += trozo.size
+    alProgreso?.(archivo.size ? escrito / archivo.size : 1)
+    if (archivo.size === 0) break
+  }
 }
 
 /** Borrado manual explícito (solo lo llama la interfaz tras confirmar). */
